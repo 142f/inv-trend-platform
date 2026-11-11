@@ -8,7 +8,7 @@
 - ``BarsCore.persist``                   ← ``_ingest_result`` 的落盘半
 - ``BarsCore.read``                      ← ``load_bars`` / ``load_bars_version`` / ``_strategy_visible_bars``
 - ``BarsCore.reprocess_raw``             ← ``reprocess_raw``
-- 纯函数 ``_bounded_range`` / ``_completed_bar_changes`` / ``_same_bar_value`` /
+- 纯函数 ``_bounded_range`` / ``_bar_change_mask`` / ``_same_bar_value`` /
   ``_validate_provider_identity`` / ``_fallback_eligible`` / ``_group_consecutive``
 
 搬移铁律：只改 import 与接收参数（``self.xxx`` → 显式注入），
@@ -21,14 +21,16 @@ import hashlib
 import json
 import time
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Mapping
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 
 from inv_trend.infra.integrity import sha256_file, stable_hash, strategy_frame_hash
+from inv_trend.infra.时间 import require_aware_utc as _aware_utc
 from ..registry import InstrumentRegistry
 from ..lineage import load_current_lineage, load_versioned_lineage
 from ..models import (
@@ -49,10 +51,20 @@ from ..processing import (
     RULE_VERSION,
     NormalizationResult,
     assess_quality,
+    audit_published_frame,
     normalize_bars,
     resample_ohlcv_session,
 )
 from ..storage import DataLake
+from .行情合并_v1 import (
+    _aligned_positions,
+    _bar_change_mask,
+    _bounded_range,
+    _complete_flags,
+    _fallback_eligible,
+    _legacy_instrument,
+    _validate_provider_identity,
+)
 from .契约_v1 import (
     AcquireOutcome,
     DatasetKey,
@@ -70,172 +82,6 @@ _OVERLAPS = {"D1": 10, "H4": 20, "H1": 48}
 # ---------------------------------------------------------------------------
 # 纯函数（自 api.py 原样搬移）
 # ---------------------------------------------------------------------------
-
-
-def _aware_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        raise ValueError("datetime boundaries must be timezone-aware")
-    return value.astimezone(timezone.utc)
-
-
-def _bounded_range(instrument: InstrumentConfig, start: datetime, end: datetime) -> tuple[datetime, datetime]:
-    start, end = _aware_utc(start), _aware_utc(end)
-    if instrument.earliest_valid_date:
-        start = max(start, pd.Timestamp(instrument.earliest_valid_date, tz="UTC").to_pydatetime())
-    if start > end:
-        raise ValueError("requested range ends before verified instrument history")
-    return start, end
-
-
-def _timestamp_positions(frame: pd.DataFrame) -> tuple[dict[object, int], int | None]:
-    """Last row of each timestamp. NaT is not equal to itself, so it is stored apart."""
-
-    positions: dict[object, int] = {}
-    missing: int | None = None
-    for position, timestamp in enumerate(frame["timestamp"].tolist()):
-        if pd.isna(timestamp):
-            missing = position
-        else:
-            positions[timestamp] = position
-    return positions, missing
-
-
-def _locate_timestamp(
-    timestamp: object, positions: dict[object, int], missing: int | None
-) -> int | None:
-    if pd.isna(timestamp):
-        return missing
-    return positions.get(timestamp)
-
-
-def _flag(frame: pd.DataFrame, column: str, position: int) -> bool:
-    if column not in frame.columns:
-        return False
-    return bool(frame[column].iloc[position])
-
-
-def _completed_bar_changes(
-    existing: pd.DataFrame,
-    incoming: pd.DataFrame,
-    columns: list[str],
-    selected: pd.Series | None = None,
-):
-    """Pair incoming rows with the last existing row and list changed columns."""
-
-    positions, missing = _timestamp_positions(existing)
-    existing_values = {column: existing[column].tolist() for column in columns}
-    incoming_values = {column: incoming[column].tolist() for column in columns}
-    timestamps = incoming["timestamp"].tolist()
-    chosen = selected.tolist() if selected is not None else None
-    for incoming_position, timestamp in enumerate(timestamps):
-        if chosen is not None and not chosen[incoming_position]:
-            continue
-        existing_position = _locate_timestamp(timestamp, positions, missing)
-        if existing_position is None or not _flag(existing, "is_complete", existing_position):
-            changed: list[str] = []
-        else:
-            changed = [
-                column
-                for column in columns
-                if not _same_bar_value(
-                    existing_values[column][existing_position],
-                    incoming_values[column][incoming_position],
-                )
-            ]
-        yield timestamp, existing_position, incoming_position, changed
-
-
-def _same_bar_value(left: object, right: object) -> bool:
-    if pd.isna(left) and pd.isna(right):
-        return True
-    try:
-        return bool(abs(float(left) - float(right)) <= 1e-12)
-    except (TypeError, ValueError):
-        return left == right
-
-
-def _validate_provider_identity(
-    result: ProviderResult, instrument: InstrumentConfig, *, fallback: bool, timeframe: str
-) -> None:
-    """Reject a fallback that explicitly reports a different economic series."""
-    actual = str(result.actual_symbol).upper().replace("-", "").replace("_", "")
-    expected = instrument.source_symbol.upper().replace("-", "").replace("_", "")
-    if actual != expected:
-        raise ProviderIdentityError(
-            f"provider symbol {result.actual_symbol!r} does not match {instrument.source_symbol!r}"
-        )
-    # Validate explicit row identity before normalization overwrites canonical
-    # columns. A provider's request echo cannot override contradictory inputs.
-    expected_columns = {
-        'symbol': instrument.symbol, 'instrument_id': instrument.instrument_id,
-        'source_symbol': instrument.source_symbol, 'timeframe': timeframe,
-        'asset_class': instrument.asset_class, 'market': instrument.market,
-    }
-    aliases = {'1D': 'D1', '4H': 'H4', '1H': 'H1'}
-    for column, expected_value in expected_columns.items():
-        if column not in result.frame:
-            continue
-        values = result.frame[column]
-        if values.isna().any():
-            raise ProviderIdentityError(f'provider row identity {column} is missing')
-
-        def canonical_identity(value):
-            token = str(value).strip()
-            if column == 'source_symbol':
-                return token.upper().replace('-', '').replace('_', '')
-            if column == 'timeframe':
-                return aliases.get(token.upper(), token.upper())
-            return token.upper()
-
-        expected_token = canonical_identity(expected_value)
-        if any(canonical_identity(value) != expected_token for value in values):
-            raise ProviderIdentityError(f'provider row identity {column} contradicts requested instrument/timeframe')
-    if not fallback:
-        return
-    reported = result.metadata.get("instrument_identity", {})
-    if not isinstance(reported, Mapping):
-        raise ProviderIdentityError("fallback must report instrument_identity metadata")
-    required = {
-        "instrument_type": instrument.instrument_type,
-        "venue": instrument.venue,
-        "currency": instrument.currency,
-        "price_basis": instrument.price_basis,
-        "adjustment_method": instrument.adjustment_method,
-        "session_timezone": instrument.session_timezone,
-        "bar_close_rule": instrument.bar_close_rule,
-        "ohlc_definition": "provider_native",
-    }
-    mismatches = {
-        key: {"expected": expected_value, "actual": reported.get(key)}
-        for key, expected_value in required.items()
-        if reported.get(key) != expected_value
-    }
-    if mismatches:
-        raise ProviderIdentityError(f"fallback instrument identity mismatch: {mismatches}")
-
-
-def _fallback_eligible(exc: Exception) -> bool:
-    """Only operational/provider-data failures may trigger a source switch."""
-    return isinstance(
-        exc,
-        (ConnectionError, OSError, RuntimeError, TimeoutError, ValueError),
-    )
-
-
-def _legacy_instrument(symbol: str) -> InstrumentConfig:
-    return InstrumentConfig(symbol=symbol.upper(), source_symbol=symbol.upper(), instrument_id=f"{symbol.upper()}.LEGACY.CSV",
-                            asset_class="legacy", market="legacy", instrument_type="spot", quote_currency="USD",
-                            timezone="UTC", session="24x7", primary_source="legacy_csv")
-
-
-def _group_consecutive(stamps: pd.DatetimeIndex, delta: pd.Timedelta) -> list[list[pd.Timestamp]]:
-    groups: list[list[pd.Timestamp]] = []
-    for stamp in stamps:
-        if groups and stamp - groups[-1][-1] == delta:
-            groups[-1].append(stamp)
-        else:
-            groups.append([stamp])
-    return groups
 
 
 # ---------------------------------------------------------------------------
@@ -364,13 +210,27 @@ class BarsCore:
         comparable = [column for column in ("open", "high", "low", "close", "adjusted_close", "volume")
                       if column in existing and column in incoming]
         revisions: list[dict[str, object]] = []
-        for timestamp, existing_position, incoming_position, changed in _completed_bar_changes(
-            existing, incoming, comparable, incoming["timestamp"] < cutoff
-        ):
-            if not _flag(incoming, "is_complete", incoming_position):
+        selected = incoming["timestamp"] < cutoff
+        mapped = _aligned_positions(existing, incoming)
+        complete = _complete_flags(existing, mapped)
+        changed, changed_fields = _bar_change_mask(
+            existing, incoming, comparable, mapped, complete
+        )
+        incoming_complete = (
+            incoming["is_complete"].to_numpy().astype(bool)
+            if "is_complete" in incoming.columns
+            else np.zeros(len(incoming), dtype=bool)
+        )
+        timestamps = incoming["timestamp"].tolist()
+        for incoming_position in np.flatnonzero(changed):
+            if not selected.iat[incoming_position] or not incoming_complete[incoming_position]:
                 continue
-            if changed:
-                revisions.append({"timestamp": timestamp.isoformat(), "changed_fields": changed})
+            revisions.append(
+                {
+                    "timestamp": timestamps[incoming_position].isoformat(),
+                    "changed_fields": changed_fields[incoming_position],
+                }
+            )
         return revisions
 
     def merge_current(
@@ -394,37 +254,49 @@ class BarsCore:
                 )
                 if column in existing and column in incoming
             ]
-            keep_incoming: list[bool] = []
-            rejected_positions: list[int] = []
-            for timestamp, existing_position, incoming_position, changed in _completed_bar_changes(
-                existing, incoming, value_columns
-            ):
-                if existing_position is None or not _flag(existing, "is_complete", existing_position):
-                    keep_incoming.append(True)
-                    continue
-                if not changed:
-                    keep_incoming.append(False)
-                    continue
-                old = existing.iloc[existing_position]
-                row = incoming.iloc[incoming_position]
+            keep_incoming = np.ones(len(incoming), dtype=bool)
+            mapped = _aligned_positions(existing, incoming)
+            complete = _complete_flags(existing, mapped)
+            changed, changed_fields = _bar_change_mask(
+                existing, incoming, value_columns, mapped, complete
+            )
+            # A completed bar that already exists always wins: the incoming row
+            # is dropped whether it merely repeats the stored value or revises it.
+            keep_incoming[(mapped >= 0) & complete] = False
+            rejected_positions = np.flatnonzero(changed)
+            existing_values = {
+                column: existing[column].tolist() for column in value_columns
+            }
+            incoming_values = {
+                column: incoming[column].tolist() for column in value_columns
+            }
+            timestamps = incoming["timestamp"].tolist()
+            for incoming_position in rejected_positions.tolist():
+                existing_position = int(mapped[incoming_position])
                 conflicts.append(
                     {
-                        "timestamp": timestamp.isoformat(),
+                        "timestamp": timestamps[incoming_position].isoformat(),
                         "existing_value": {
-                            column: None if pd.isna(old[column]) else old[column]
+                            column: (
+                                None
+                                if pd.isna(existing_values[column][existing_position])
+                                else existing_values[column][existing_position]
+                            )
                             for column in value_columns
                         },
                         "incoming_value": {
-                            column: None if pd.isna(row[column]) else row[column]
+                            column: (
+                                None
+                                if pd.isna(incoming_values[column][incoming_position])
+                                else incoming_values[column][incoming_position]
+                            )
                             for column in value_columns
                         },
-                        "changed_fields": changed,
+                        "changed_fields": changed_fields[incoming_position],
                     }
                 )
-                rejected_positions.append(incoming_position)
-                keep_incoming.append(False)
-            if rejected_positions:
-                rejected.extend(incoming.iloc[position] for position in rejected_positions)
+            if rejected_positions.size:
+                rejected.extend(incoming.iloc[position] for position in rejected_positions.tolist())
             incoming = incoming.loc[keep_incoming]
 
         non_empty = [frame for frame in (existing, incoming) if not frame.empty]
@@ -481,9 +353,15 @@ class BarsCore:
         combined, conflicts, rejected_incoming = merge(
             instrument.symbol, timeframe, clean, existing=existing_curated,
         )
-        full_result = NormalizationResult(combined, pd.DataFrame(), normalized.audit, 0, 0,
-                                          int(combined.get("quality_flags", pd.Series(dtype=str)).astype(str).str.contains("extreme_jump_review").sum()),
-                                          len(conflicts))
+        # Carry the counters produced while cleaning this run instead of asserting
+        # zero: hard-coded zeros made every report score >= 85 and marked every
+        # dataset backtest-suitable even when duplicates or bad OHLCV were dropped.
+        full_result = NormalizationResult(
+            combined, normalized.quarantine, normalized.audit,
+            normalized.duplicate_count, normalized.ohlc_anomaly_count,
+            int(combined.get("quality_flags", pd.Series(dtype=str)).astype(str).str.contains("extreme_jump_review").sum()),
+            len(conflicts),
+        )
         quality = assess_quality(full_result, instrument, timeframe, provider=result.source,
                                  requested_start=start, requested_end=end)
         quality.provider_available_start = str(result.metadata.get("provider_available_start", ""))
@@ -606,10 +484,15 @@ class BarsCore:
                 asset_class=instrument.asset_class, timeframe=timeframe, version=dataset_version,
                 run_id=request_id, activate=False,
             )
+            # The dataset-level report is what certification reads later, so the
+            # expected window must come from what was requested, never from the
+            # data that actually arrived: using the actual head makes every
+            # truncated dataset certify itself.
+            dataset_window_start = min(pd.Timestamp(start), curated_view["timestamp"].min())
             dataset_quality = assess_quality(
-                NormalizationResult(curated_view, pd.DataFrame(), [], 0, 0, 0, 0),
+                audit_published_frame(curated_view),
                 instrument, timeframe, provider=result.source,
-                requested_start=curated_view["timestamp"].min().to_pydatetime(),
+                requested_start=dataset_window_start.to_pydatetime(),
                 requested_end=(curated_view["timestamp"].max() + pd.Timedelta(FRAME_DELTAS[timeframe])).to_pydatetime(),
             )
             dataset_quality.provider_available_start = str(
@@ -658,11 +541,12 @@ class BarsCore:
         elif status == "REVIEW_REQUIRED":
             # Review candidates preserve both sides of every conflict so a human
             # can approve either the published (base) or the incoming values.
+            # Read the published base once: each call re-reads the Parquet file,
+            # re-hashes it and globs the curated tree.
             candidate_dir = Path("reviews") / f"candidate={request_id}"
-            if not self._existing_curated(instrument, timeframe).empty:
-                self.lake.write_frame(
-                    self._existing_curated(instrument, timeframe), candidate_dir / "base.parquet"
-                )
+            base_frame = self._existing_curated(instrument, timeframe)
+            if not base_frame.empty:
+                self.lake.write_frame(base_frame, candidate_dir / "base.parquet")
             if not rejected_incoming.empty:
                 self.lake.write_frame(rejected_incoming, candidate_dir / "incoming.parquet")
             if conflicts:
@@ -678,7 +562,7 @@ class BarsCore:
                                   "timeframe": timeframe, "instrument_id": instrument.instrument_id,
                                   "dataset_version": dataset_version,
                                   "conflict_count": len(conflicts),
-                                  "base_rows": len(self._existing_curated(instrument, timeframe)),
+                                  "base_rows": len(base_frame),
                                   "incoming_rows": len(rejected_incoming),
                                   "file_hashes": {path_text(path, self.lake.root): sha256_file(path)
                                                   for path in candidate_files},
