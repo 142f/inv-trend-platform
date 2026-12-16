@@ -223,7 +223,7 @@ def test_source_has_one_canonical_package_namespace() -> None:
     repository = Path(__file__).parents[1]
     source = repository / "src" / "inv_trend"
     assert {
-        "domain", "core", "data", "infra", "application", "adapters", "integrations",
+        "domain", "core", "data", "infra", "application", "adapters",
         "observability", "cli",
     } <= {
         path.name for path in source.iterdir() if path.is_dir()
@@ -251,13 +251,13 @@ def test_okx_order_port_is_declared_research_only_without_runtime_callers() -> N
     """
 
     source_root = Path(__file__).parents[1] / "src" / "inv_trend"
-    allowed = {source_root / "integrations" / "okx.py",
-               source_root / "integrations" / "__init__.py"}
+    allowed = {source_root / "adapters" / "integrations" / "okx.py",
+               source_root / "adapters" / "integrations" / "__init__.py"}
     callers = {
         source.relative_to(source_root).as_posix()
         for source in source_root.rglob("*.py")
         if source not in allowed
-        and "inv_trend.integrations.okx" in _imported_modules(source)
+        and "inv_trend.adapters.integrations.okx" in _imported_modules(source)
     }
     assert callers == set()
 
@@ -323,20 +323,20 @@ DECLARED_PACKAGE_EDGES: frozenset[tuple[str, str]] = frozenset({
     ("cli", "storage"),
     ("data", "core"),
     ("data", "infra"),
-    ("data", "storage"),
-    ("integrations", "adapters"),
     ("monitoring", "adapters"),
     ("monitoring", "core"),
     ("monitoring", "data"),
     ("monitoring", "infra"),
     ("monitoring", "observability"),
-    ("notifications", "monitoring"),
-    ("notifications", "observability"),
+    ("notifications", "core"),
+    ("notifications", "infra"),
     ("observability", "core"),
     ("observability", "infra"),
     ("ports", "core"),
     ("storage", "core"),
     ("storage", "infra"),
+    # webapi 是只读展示适配器：快照之外只允许复用 data 的指标算法，不越过它去摸存储
+    ("webapi", "data"),
 })
 
 KNOWN_PACKAGE_CYCLES: frozenset[frozenset[str]] = frozenset()
@@ -399,3 +399,34 @@ def test_only_the_declared_package_cycles_remain() -> None:
         "package cycle set changed; update KNOWN_PACKAGE_CYCLES only when a cycle "
         f"has been removed, never added: {sorted(tuple(sorted(c)) for c in cycles)}"
     )
+
+
+def test_document_contracts_are_not_runtime_dependencies() -> None:
+    """Contract YAMLs outside ``src/`` are human-readable specs, not inputs.
+
+    These five files live under ``config/contracts/`` and currently have
+    no code reader.  Once runtime code starts opening one by path, it becomes a
+    packaged configuration and must be reviewed as such (package-data,
+    versioning, schema).  The test pins that deliberate boundary so a drift
+    cannot silently turn documentation into an undeclared dependency.
+    """
+    repository = Path(__file__).parents[1]
+    contracts = (
+        "参考指标契约_v1.yaml",
+        "行业与指数检测范围_v1.yaml",
+        "四资产日历_v1.yaml",
+        "四资产历史规格_v1.yaml",
+        "研究成本_v1.yaml",
+    )
+    contracts_dir = repository / "config" / "contracts"
+    assert all((contracts_dir / name).is_file() for name in contracts)
+    violations: list[tuple[str, str]] = []
+    for source in (repository / "src").rglob("*.py"):
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            for name in contracts:
+                if name in node.value:
+                    violations.append((source.relative_to(repository).as_posix(), name))
+    assert violations == []
