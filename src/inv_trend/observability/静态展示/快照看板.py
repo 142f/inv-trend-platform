@@ -184,8 +184,8 @@ bindActivate(document, "th[data-k]", th => {
   if (state.sort === th.dataset.k) state.desc = !state.desc; else { state.sort = th.dataset.k; state.desc = false; }
   render();
 });
-renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + item.symbol + "（" + item.funds + "）：" + item.error + "</li>");
-renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + item.symbol + "：" + item.bar_count + " 根" + (item.first_bar ? "（自 " + item.first_bar + "，还差 " + item.short_by + " 根）" : "") + "，" + item.reason + "，预热不足</li>");
+renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + htmlText(item.symbol) + "（" + htmlText(item.funds) + "）：" + htmlText(item.error) + "</li>");
+renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + htmlText(item.symbol) + "：" + htmlText(item.bar_count) + " 根" + (item.first_bar ? "（自 " + htmlText(item.first_bar) + "，还差 " + htmlText(item.short_by) + " 根）" : "") + "，" + htmlText(item.reason) + "，预热不足</li>");
 onResize(() => { const row = DATA.rows.find(item => item.symbol === state.open); if (row) paint(row); });
 function syncControls(){
   document.getElementById("q").value = state.q;

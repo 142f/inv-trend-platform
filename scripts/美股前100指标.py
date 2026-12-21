@@ -4,7 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
+import os
 import subprocess
+import tempfile
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +16,7 @@ import pandas as pd
 
 from inv_trend.adapters.multi_asset.backtest.metrics_reader import BacktestMetricsReader
 from inv_trend.application.market_panels import (
+    DEFAULT_CAPS,
     aggregate_market,
     allocate_portfolio,
     append_history,
@@ -516,16 +520,28 @@ def compute_symbol(
 def _parse_args(argv: list[str] | None):
     """CLI surface; install the explicit proxy in-process because env proxies can be overridden."""
 
+    def positive_float(text: str) -> float:
+        value = float(text)
+        if not math.isfinite(value) or value <= 0:
+            raise argparse.ArgumentTypeError("must be a finite positive number")
+        return value
+
+    def positive_int(text: str) -> int:
+        value = int(text)
+        if value <= 0:
+            raise argparse.ArgumentTypeError("must be a positive integer")
+        return value
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", default=None)
     parser.add_argument("--include-partial", action="store_true")
     parser.add_argument("--refresh", action="store_true")
-    parser.add_argument("--max-age-days", type=int, default=4,
+    parser.add_argument("--max-age-days", type=positive_int, default=4,
                         help="行级新鲜度预算；仅实时运行（不传 --as-of）会据此阻断出报告")
     parser.add_argument("--allow-stale", action="store_true",
                         help="显式允许过期数据出报告（回放/复盘用，会写入 freshness 标记）")
-    parser.add_argument("--equity", type=float, default=None)
-    parser.add_argument("--risk-pct", type=float, default=None)
+    parser.add_argument("--equity", type=positive_float, default=None)
+    parser.add_argument("--risk-pct", type=positive_float, default=None)
     parser.add_argument("--proxy", default=None,
                         help="显式代理（如 http://127.0.0.1:7897）。环境变量代理在部分运行环境会被强制覆盖，此选项在进程内直接生效。")
     args = parser.parse_args(argv)
@@ -546,7 +562,7 @@ def _build_decision_config(args) -> dict:
         "stop_n": float(resolved.rules["stop_n"]),
         "daily_checks": resolved.daily_checks,
         "fundamentals": fundamentals,
-        "max_age_days": int(getattr(args, "max_age_days", 4) or 4),
+        "max_age_days": int(getattr(args, "max_age_days", 4)),
         # Canonical portfolio caps; the decision desk allocates the risk budget
         # against these instead of taking every trigger at full size.
         "caps": {
@@ -651,11 +667,53 @@ def _index_directions(rows: list[dict]) -> dict[str, str]:
     return directions
 
 
+def _gate_index_rows(context: dict, *, decision_config: dict, completed_only: bool) -> list[dict]:
+    """Compute QQQ/SPY regimes from the same registered data source as the members."""
+
+    instruments = context["instruments"]
+    window = context["window"]
+    rows: list[dict] = []
+    for symbol in ("QQQ", "SPY"):
+        instrument = instruments.get(symbol)
+        if instrument is None:
+            continue
+        try:
+            resolved = resolve_snapshot_bars(
+                symbol=symbol, instrument=instrument, service=context["service"],
+                provider=context["provider"], start=datetime(2023, 1, 1, tzinfo=timezone.utc),
+                end=window["fetch_end"], cache_root=CACHE_ROOT,
+            )
+            raw = clip_fetch(resolved.frame, window["fetch_end"])
+            row, _ = compute_symbol(
+                raw, instrument, resolved.source, window["completeness_now"],
+                {"funds": "INDEX", "qqq_rank": None, "spy_rank": None},
+                completed_only=completed_only, decision_config=decision_config,
+            )
+        except Exception:
+            continue
+        rows.append(row)
+    return rows
+
+
+def _resolved_caps(given) -> dict:
+    """Overlay explicit positive caps on DEFAULT_CAPS; missing keys stay at the code defaults."""
+
+    resolved = {**DEFAULT_CAPS}
+    source = given if isinstance(given, dict) else {}
+    for key in DEFAULT_CAPS:
+        raw = source.get(key)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            continue
+        if raw > 0:
+            resolved[key] = float(raw)
+    return resolved
+
+
 def _strategy_params(decision_config: dict, page_meta: dict) -> dict:
     thresholds = RegimeThresholds(confirm_bars=REGIME_CONFIRM_BARS)
     return {
         "regime_thresholds": asdict(thresholds),
-        "caps": dict(decision_config.get("caps") or {}),
+        "caps": _resolved_caps(decision_config.get("caps")),
         "decision": {
             "equity": decision_config.get("equity"),
             "risk_pct": decision_config.get("risk_pct"),
@@ -699,9 +757,12 @@ def _build_outputs(context: dict, fetched: dict, *, decision_config: dict, compl
         "sources": sorted(set(sources)),
     }
     market = aggregate_market(rows, as_of=as_of, generated_at=generated_at, data_health=data_health)
+    index_rows = _gate_index_rows(
+        context, decision_config=decision_config, completed_only=completed_only)
+    gate_rows = [*rows, *index_rows]
     gate = assess_market_regime(
-        _index_states(rows),
-        directions=_index_directions(rows),
+        _index_states(gate_rows),
+        directions=_index_directions(gate_rows),
         breadth=market.get("breadth") or {},
     )
     market["market_gate"] = gate.to_dict()
@@ -834,37 +895,54 @@ def _write_outputs(outputs: dict, *, completed_only: bool, partial_mode: bool):
     receipt = outputs["receipt"]
     market = outputs["market"]
     decision_config = outputs["decision_config"]
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    OUT_RECEIPT.write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
     derivatives, derivatives_note = _derivatives_snapshot()
-    OUT_HTML.write_text(
-        _page(payload, page_meta, derivatives=derivatives, spot=_spot_map(payload["rows"]),
-              derivatives_note=derivatives_note),
-        encoding="utf-8",
-    )
-    OUT_MAP_HTML.write_text(_map_page(payload, page_meta), encoding="utf-8")
-    OUT_DESK_HTML.write_text(_desk_page(payload, {**page_meta,
+    rendered = {
+        OUT_JSON: json.dumps(payload, ensure_ascii=False),
+        OUT_RECEIPT: json.dumps(receipt, ensure_ascii=False, indent=2),
+        OUT_HTML: _page(payload, page_meta, derivatives=derivatives,
+                        spot=_spot_map(payload["rows"]), derivatives_note=derivatives_note),
+        OUT_MAP_HTML: _map_page(payload, page_meta),
+        OUT_DESK_HTML: _desk_page(payload, {**page_meta,
         "equity": decision_config["equity"],
         "risk_pct": decision_config["risk_pct"],
         "stop_n": decision_config["stop_n"],
         "caps": decision_config.get("caps") or {},
-    }), encoding="utf-8")
+        }),
+    }
     history_summary = None
     if completed_only and not partial_mode:
         history_summary = append_history(
             OUT_HISTORY, {key: market[key] for key in HISTORY_FIELDS}
         )
-    OUT_THERMO_HTML.write_text(_thermo_page(payload, page_meta, _history_records()), encoding="utf-8")
-    OUT_STRATEGY_HTML.write_text(
+    rendered[OUT_THERMO_HTML] = _thermo_page(payload, page_meta, _history_records())
+    rendered[OUT_STRATEGY_HTML] = (
         _strategy_page(
             payload,
             page_meta,
             _strategy_params(decision_config, page_meta),
             backtest_metrics=_backtest_metrics(),
         ),
-        encoding="utf-8",
     )
+    for path, content in rendered.items():
+        _write_text_atomic(path, content)
     return history_summary
+
+
+def _write_text_atomic(path: Path, content: str) -> None:
+    """Replace one generated file only after its full content is available."""
+
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(content)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
 
 
 def _build_summary(outputs: dict, *, completed_only: bool, history_summary) -> dict:
@@ -922,7 +1000,7 @@ def main(argv: list[str] | None = None) -> dict:
     freshness = outputs["payload"].get("freshness") or {}
     try:
         enforce_market_freshness(
-            freshness, allow_stale=bool(args.allow_stale), replay=args.as_of is not None
+            freshness, allow_stale=bool(args.allow_stale), replay=False
         )
     except StaleDataError as error:
         raise SystemExit(

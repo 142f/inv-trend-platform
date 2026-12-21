@@ -151,7 +151,11 @@ def allocate_portfolio(
     for _, row, side in ranked:
         symbol = str(row.get("symbol") or "")
         decision = _mapping(row.get("decision"))
-        price = _number(row.get("close"))
+        # 止损由复权序列推导（price_basis=provider_adjusted_close），参考价必须取同一口径的
+        # 复权收盘；混用原始收盘会让除权标的的每股风险被放大，单笔风险与名额随之失真。
+        price = _number(row.get("adjusted_close"))
+        if price is None:
+            price = _number(row.get("close"))
         stop = _number(_mapping(decision.get("stops")).get(side))
         desired = _number(_mapping(decision.get("suggested_qty")).get(side))
         if price is None or price <= 0 or stop is None or desired is None:
@@ -302,6 +306,11 @@ def classify_row_status(
     """
 
     plan = portfolio or {}
+    funded = {
+        str(item.get("symbol"))
+        for item in plan.get("allocations") or []
+        if isinstance(item, Mapping) and (_number(item.get("qty")) or 0) > 0
+    }
     skipped = {
         str(item.get("symbol"))
         for item in plan.get("skipped") or []
@@ -318,10 +327,15 @@ def classify_row_status(
         decision = _mapping(row.get("decision"))
         regime = _mapping(decision.get("regime"))
         sizing = _mapping(decision.get("sizing"))
-        triggered, _ = _triggered_distance(row, _direction(row) or "long")
+        direction = _direction(row)
+        triggered, _ = _triggered_distance(row, direction or "long")
         excluded_reason = excluded.get(symbol, "")
         if not decision or not regime or row.get("warmup_ok") is False or "预热不足" in excluded_reason:
             status[symbol] = STATUS_NO_DATA
+        elif direction is None:
+            status[symbol] = STATUS_NOT_APPLICABLE
+        elif symbol in funded:
+            status[symbol] = STATUS_EXECUTABLE
         elif _number(sizing.get("state_scale")) == 0.0 or regime.get("applicable") is False:
             status[symbol] = STATUS_NOT_APPLICABLE
         elif "无方向" in excluded_reason:

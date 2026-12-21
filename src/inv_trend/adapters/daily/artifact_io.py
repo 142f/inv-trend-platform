@@ -7,6 +7,7 @@ about which files to publish live in the artifact_publisher module.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -17,11 +18,9 @@ from inv_trend.infra.文件操作 import atomic_write
 from inv_trend.infra.integrity import sha256_file, stable_hash
 
 def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False, default=str) + "\n",
-        encoding="utf-8",
-    )
+    # Same bytes as the historical write_text path; publish through the
+    # shared atomic replace so a crash cannot leave a partial canonical JSON.
+    _atomic_write_json(path, payload)
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
@@ -32,8 +31,7 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def _write_text(path: Path, value: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(value, encoding="utf-8")
+    _atomic_write_text(path, value)
 
 
 def _atomic_write_text(path: Path, value: str) -> None:
@@ -66,12 +64,13 @@ def _write_csv(path: Path, rows: list[Mapping[str, Any]], fallback_fields: tuple
         for key in row:
             if key not in fields:
                 fields.append(str(key))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({key: _csv_value(row.get(key)) for key in fields})
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fields, extrasaction="ignore")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({key: _csv_value(row.get(key)) for key in fields})
+    # utf-8-sig keeps the historical BOM; atomic_write publishes those exact bytes.
+    atomic_write(path, buffer.getvalue().encode("utf-8-sig"))
 
 
 def _csv_value(value: Any) -> Any:

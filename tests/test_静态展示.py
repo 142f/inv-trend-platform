@@ -103,6 +103,49 @@ def test_direction_overview_renderer_keeps_title_escapes_and_lists_every_system(
     assert "yahoo_chart" in html
 
 
+def test_direction_overview_donchian_vote_uses_the_adjusted_close():
+    # 通道上下沿由复权序列算出（price_basis=provider_adjusted_close）；若 dcVote 仍用原始
+    # 收盘比较，除权标的（实测 WMT/LIN/ADP/HD）会凭空多出两票多头。
+    payload = {
+        "partial": False,
+        "rows": [
+            {
+                "symbol": "WMT",
+                "funds": "QQQ",
+                "close": 133.13,
+                "adjusted_close": 132.8651,
+                "adjustment_factor": 0.998,
+                "bias": "多",
+                "pairs": {"10_20": "多", "10_55": "多", "20_55": "多"},
+                "sma_bias": "多",
+                "macd": "多",
+                "adx": 30.0,
+                "plus_di": 28.0,
+                "minus_di": 12.0,
+                "relative_volume": 1.2,
+                "warmup_ok": True,
+                "bar_count": 957,
+                "channel": {"high_20": 132.925, "low_20": 119.4219, "high_55": 132.925, "low_55": 103.1843},
+                "spark": {"close": [1.0], "ema10": [1.0], "ema20": [1.0], "ema55": [1.0]},
+            },
+        ],
+        "failed": [],
+        "incomplete": [],
+        "universe": "TEST",
+        "price_basis": "provider_adjusted_close",
+        "data_cutoff": "2026-11-27T18:00:00Z",
+    }
+    html = render_direction_overview(payload, {"provider": "yahoo_chart"})
+    assert "function basisClose(row){" in html
+    start = html.index("function dcVote(row, period){")
+    body = html[start:html.index("function votes(row){", start)]
+    assert "row.close" not in body
+    assert "basisClose(row)" in body
+    detail = html[html.index("function detail(row){"):html.index("function render(){", html.index("function detail(row){"))]
+    assert "row.close !== null" not in detail
+    assert "basisClose(row)" in detail
+
+
 def test_export_all_writes_fixed_assets_and_generated_outputs(tmp_path):
     root = tmp_path / "repo"
     deliverables = root / "deliverables"

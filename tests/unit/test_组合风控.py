@@ -98,6 +98,22 @@ def test_allocation_marks_capped_rows_and_keeps_suggestion() -> None:
     assert result["caps_hit"]
 
 
+def test_allocation_prices_the_stop_on_the_adjusted_basis() -> None:
+    # Real 2026-11-27 DIS row: raw close 127.24, adjusted close 126.2591 (factor 0.9923),
+    # stop 120.0608 is derived from the adjusted series. A raw-close ticket mixes two
+    # price bases and overstates risk_per_share by 15.8% (7.1792 vs 6.1983).
+    row = _row("DIS", close=127.24, stop=120.0608, qty=80)
+    row["adjusted_close"] = 126.2591
+    row["adjustment_factor"] = 0.9923
+    allocation = allocate_portfolio(
+        [row], equity=100_000.0, risk_pct=0.005, stop_n=2.0,
+    )["allocations"][0]
+    assert allocation["price"] == 126.2591
+    assert allocation["risk_per_share"] == 6.1983
+    assert allocation["risk_amount"] == 495.86
+    assert allocation["notional"] == 10100.73
+
+
 def test_allocation_rejects_non_positive_equity() -> None:
     result = allocate_portfolio([_row("A")], equity=0.0, risk_pct=0.005, stop_n=2.0)
     assert result["allocations"] == []
@@ -125,7 +141,7 @@ def test_decision_desk_renders_portfolio_and_tickets() -> None:
         ),
     }
     html = render_decision_desk(payload, {"equity": 100_000.0})
-    for text in ("组合执行预算", "今日可执行清单", "AAPL", "复制全部票据", "导出 CSV", "预算裁剪"):
+    for text in ("组合执行预算", "可执行清单", "AAPL", "复制全部票据", "导出 CSV", "预算裁剪"):
         assert text in html, text
     # A capped row keeps both the executable and the suggested size.
     assert "建议 100" in html

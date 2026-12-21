@@ -101,10 +101,12 @@ def efficiency_ratio(closes: Sequence[float], window: int) -> float | None:
 
     if window < 2:
         raise ValueError("efficiency window must be >= 2")
-    values = [float(value) for value in closes if _is_finite(value)]
-    if len(values) < window + 1:
+    # Take the last window first. Dropping holes and then backfilling from
+    # older closes would score a different path than the one requested.
+    tail = list(closes)[-(window + 1):]
+    if len(tail) < window + 1 or any(not _is_finite(value) for value in tail):
         return None
-    window_values = values[-(window + 1):]
+    window_values = [float(value) for value in tail]
     net = abs(window_values[-1] - window_values[0])
     travelled = sum(
         abs(right - left) for left, right in zip(window_values, window_values[1:])

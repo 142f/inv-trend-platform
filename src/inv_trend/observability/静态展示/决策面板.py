@@ -27,6 +27,7 @@ def render_decision_desk(payload: dict, meta: dict | None = None) -> str:
     return render_document(
         _TEMPLATE,
         data=payload,
+        tab_page="美股前100投资决策面板.html",
         placeholders={
             "%META%": render_meta(meta, DESK_META_KEYS),
             "%DISCLAIMER%": escape(_DISCLAIMER),
@@ -46,10 +47,11 @@ def _first_screen(payload: Mapping[str, Any]) -> str:
     market = payload.get("market") or {}
     gate = market.get("market_gate") or {}
     portfolio = payload.get("portfolio") or {}
-    allocations = [
+    funded_rows = [
         item for item in portfolio.get("allocations") or []
         if isinstance(item, Mapping) and int(item.get("qty") or 0) > 0
-    ][:3]
+    ]
+    allocations = funded_rows[:3]
     tickets = "".join(
         "<li><b>" + escape(str(item.get("symbol"))) + "</b> "
         + ("做多" if item.get("side") == "long" else "做空")
@@ -57,7 +59,7 @@ def _first_screen(payload: Mapping[str, Any]) -> str:
         + fmt_money(item.get("stop")) + " · 风险 " + fmt_money(item.get("risk_amount"))
         + "</li>"
         for item in allocations
-    ) or "<li class='note'>今日没有可执行标的（见下方空态分解）</li>"
+    ) or "<li class='note'>本快照没有可执行标的（见下方空态分解）</li>"
     status_counts: dict[str, int] = {}
     for row in payload.get("rows") or []:
         kind = str(row.get("status_kind") or "no_data")
@@ -78,6 +80,22 @@ def _first_screen(payload: Mapping[str, Any]) -> str:
     incomplete = health.get("incomplete", len(payload.get("incomplete") or []))
     gate_label = str(gate.get("regime") or "未判定")
     cap = gate.get("cap_scale")
+    funded = len(funded_rows)
+    fresh = payload.get("freshness") if isinstance(payload.get("freshness"), Mapping) else {}
+    if fresh.get("fresh") is True:
+        fresh_state = "未过期"
+    elif fresh.get("fresh") is False:
+        fresh_state = "已过期"
+    else:
+        fresh_state = "未知"
+    age = fresh.get("age_days")
+    age_text = f"{float(age):.1f} 天" if isinstance(age, (int, float)) and not isinstance(age, bool) else "—"
+    fresh_line = ""
+    if fresh:
+        fresh_line = (
+            " · 新鲜度 " + fresh_state + "（" + age_text + "，"
+            + escape(str(fresh.get("reason") or "未提供原因")) + "）"
+        )
     return (
         '<section class="first" aria-label="首屏摘要">'
         '<div class="box hero"><b>' + escape(gate_label) + ("（降级）" if gate.get("degraded") else "")
@@ -85,12 +103,12 @@ def _first_screen(payload: Mapping[str, Any]) -> str:
         + (escape(str(cap)) if cap is not None else "—") + " · 方向 "
         + escape(str(gate.get("direction") or "—"))
         + (" · 指数缺失，闸门未生效" if gate.get("degraded") else "") + "</span></div>"
-        '<div class="box"><b>' + str(len(allocations)) + "/" + str(len(portfolio.get("allocations") or []))
-        + "</b><span>今日可执行（组合排序前 3）</span><ol>" + tickets + "</ol></div>"
+        '<div class="box"><b>' + str(funded)
+        + "</b><span>可执行（已分配股数，下列为优先 " + str(len(allocations)) + " 笔）</span><ol>" + tickets + "</ol></div>"
         '<div class="box' + (" warn" if extreme or caps_hit else "") + '"><b>' + str(extreme) + " · "
         + str(caps_hit) + "</b><span>极端风险标的 · 组合上限命中</span></div>"
         '<div class="box"><b>' + escape(str(payload.get("as_of") or "—")) + "</b><span>数据截止 · 失败 "
-        + str(failed) + " · 预热不足 " + str(incomplete) + "</span><span>数据状态：" + escape(status_line)
+        + str(failed) + " · 预热不足 " + str(incomplete) + fresh_line + "</span><span>数据状态：" + escape(status_line)
         + "</span></div>"
         "</section>"
     )
@@ -127,6 +145,15 @@ def _portfolio_section(payload: Mapping[str, Any]) -> str:
         f'<div class="pf-box"><b>{escape(value)}</b><span>{escape(label)}</span></div>'
         for value, label in boxes
     )
+    blocks: dict[str, str] = {}
+    for row in payload.get("rows") or []:
+        regime = ((row.get("decision") or {}).get("regime") or {})
+        parts: list[str] = []
+        if regime.get("applicable") is False:
+            parts.append("状态未适用")
+        parts.extend(str(item) for item in (regime.get("blockers") or []))
+        if parts:
+            blocks[str(row.get("symbol"))] = " · ".join(parts)
     hits = portfolio.get("caps_hit") or []
     hits_html = "".join(f"<li>{escape(str(item.get('detail')))}</li>" for item in hits if isinstance(item, Mapping))
     rows_html = []
@@ -137,10 +164,15 @@ def _portfolio_section(payload: Mapping[str, Any]) -> str:
         qty = int(item.get("qty") or 0)
         suggested = int(item.get("suggested_qty") or qty)
         qty_text = str(qty) if not item.get("capped") else f"{qty}（建议 {suggested}）"
+        block = blocks.get(str(item.get("symbol")), "")
         ticket = f"{item.get('symbol')}\t{side_label}\t{qty}\t{fmt_money(item.get('price'))}\t{fmt_money(item.get('stop'))}"
+        if block:
+            ticket += "\t" + block
         rows_html.append(
             "<tr data-ticket=\"" + escape(ticket) + "\">"
-            f"<td>{index}</td><td><b>{escape(str(item.get('symbol')))}</b></td>"
+            f"<td>{index}</td><td><b>{escape(str(item.get('symbol')))}</b>"
+            + (f'<div class="note">{escape(block)}</div>' if block else "")
+            + "</td>"
             f'<td class="{side_cls}">{side_label}</td>'
             f"<td>{escape(str(item.get('grade')))}</td>"
             f"<td class='num'>{qty_text}</td>"
@@ -155,7 +187,7 @@ def _portfolio_section(payload: Mapping[str, Any]) -> str:
         f'<div class="pf-caps"><b>预算裁剪</b><ul>{hits_html}</ul></div>' if hits_html else ''
     )
     table_head = (
-        '<h3>今日可执行清单（按优先级，股数已按组合上限裁剪）</h3>'
+        '<h3>可执行清单（按优先级，股数已按组合上限裁剪）</h3>'
         '<div class="pf-table-wrap"><table class="pf-table"><thead><tr>'
         '<th>#</th><th>代码</th><th>方向</th><th>评级</th><th>股数</th><th>参考价</th>'
         '<th>止损</th><th>单笔风险($)</th><th>名义($)</th><th>票据</th>'
@@ -172,7 +204,8 @@ def _portfolio_section(payload: Mapping[str, Any]) -> str:
         + "".join(rows_html)
         + '</tbody></table></div>'
         '<p class="note">票据格式：代码 / 方向 / 股数 / 参考价 / 止损，制表符分隔，可直接粘贴到表格或券商下单窗口。'
-        '股数为按单笔风险预算与组合上限裁剪后的可执行数量；未列入的触发标的表示预算已用尽。</p>'
+        '股数为按单笔风险预算与组合上限裁剪后的可执行数量；未列入的触发标的表示预算已用尽。'
+        '有状态阻断的票据在止损后多一列（状态未适用与阻断码）。</p>'
         '</section>'
     )
 
@@ -318,7 +351,7 @@ _TEMPLATE = """<!DOCTYPE html>
 <body>
 <div class="wrap">
   <h1>QQQ+SPY 前100 · 投资决策面板</h1>
-  <p class="sub">今日可执行标的、触发距离与风险预算；点击卡片展开证据，或切到表格模式逐列排序。</p>
+  <p class="sub">本快照可执行标的、触发距离与风险预算；点击卡片展开证据，或切到表格模式逐列排序。</p>
   <dl class="meta">%META%</dl>
   <p class="disclaimer">%DISCLAIMER%</p>
   %FIRSTSCREEN%
@@ -331,8 +364,8 @@ _TEMPLATE = """<!DOCTYPE html>
       <button type="button" class="tab" data-zone="watch">观察仓</button>
       <button type="button" class="tab" data-zone="all">全部</button>
       <input id="q" placeholder="搜索代码（前缀）" aria-label="搜索代码">
-      <select id="fund"><option value="">全部基金</option><option>QQQ</option><option>SPY</option><option value="both">两边都有</option></select>
-      <select id="dir"><option value="">全部方向</option><option value="long">多头</option><option value="short">空头</option><option value="none">无方向</option></select>
+      <select id="fund" aria-label="基金"><option value="">全部基金</option><option>QQQ</option><option>SPY</option><option value="both">两边都有</option></select>
+      <select id="dir" aria-label="方向"><option value="">全部方向</option><option value="long">多头</option><option value="short">空头</option><option value="none">无方向</option></select>
       <button type="button" id="adx" aria-pressed="false">只看 ADX≥25</button>
       <select id="status" aria-label="按数据状态筛选">
         <option value="">全部数据状态</option>
@@ -399,10 +432,20 @@ function votesOf(row){ const d = row.decision || {}; return d.family_votes || {}
 function regimeOf(row){ return (row.decision || {}).regime || {}; }
 function regimeLabel(row){ const r = regimeOf(row); return REGIME_LABELS[r.regime] || r.regime || "未判定"; }
 function confidencePct(row){ const c = regimeOf(row).confidence; return typeof c === "number" ? Math.round(c * 100) + "%" : "—"; }
+function regimeBlock(row){
+  const regime = regimeOf(row);
+  const blockers = regime.blockers || [];
+  const parts = [];
+  if (regime.applicable === false) parts.push("状态未适用");
+  if (blockers.length) parts.push(blockers.join("、"));
+  return parts.join(" · ");
+}
 function statusChip(row){
   const r = regimeOf(row);
-  const cls = "chip st-" + (r.regime || "NEUTRAL") + (r.applicable ? "" : " na");
-  return '<span class="' + cls + '"><i></i>' + regimeLabel(row) + " " + confidencePct(row) + '</span>';
+  const na = statusOf(row) === "not_applicable" ? " na" : "";
+  const cls = "chip st-" + (r.regime || "NEUTRAL") + na;
+  const block = regimeBlock(row);
+  return '<span class="' + cls + '"><i></i>' + regimeLabel(row) + " " + confidencePct(row) + (block ? " · " + block : "") + '</span>';
 }
 function moneyText(value){
   if (value === null || value === undefined) return "—";
@@ -503,6 +546,7 @@ function primaryLines(row){
          fmt((decision.targets || {})[direction])
          + ((decision.risk_reward || {})[direction] != null ? "（" + fmt((decision.risk_reward || {})[direction]) + "R）" : ""))
     + kv("建议股数", fmt(qty))
+    + (regimeBlock(row) ? kv("状态阻断", regimeBlock(row)) : "")
     + kv("退出通道", fmt(direction === "long" ? exits.long_fast : exits.short_fast) + " / " + fmt(direction === "long" ? exits.long_slow : exits.short_slow));
 }
 function valuationText(row){
@@ -532,14 +576,16 @@ function detail(row){
     + kv("原始 / 复权收盘", fmt(row.close) + " / " + fmt(row.adjusted_close))
     + kv("ADX · +DI / −DI", fmt(row.adx) + " · " + fmt(row.plus_di) + " / " + fmt(row.minus_di))
     + kv("ATR / ATR 分位", fmt(row.atr) + " / " + fmt(volatility.percentile) + "（" + (volatility.state || "—") + "）")
-    + kv("相对量 / 确认", fmt(volume.relative_volume ?? row.relative_volume) + "（" + (volume.confirmed ? "≥1.5 确认" : "未确认") + "）")
+    + kv("相对量 / 确认", "特征 " + fmt(volume.relative_volume ?? row.relative_volume)
+      + " · 状态证据 " + (((regimeOf(row).evidence || []).filter(item => String(item).indexOf("relative_volume=") === 0)[0]) || "—")
+      + "（流动性 " + (regimeOf(row).liquidity_state || "—") + "，" + (volume.confirmed ? "≥1.5 确认" : "未确认") + "）")
     + kv("趋势质量 ADX 确认", trend.confirmed ? "确认" : "未确认（ADX " + fmt(trend.adx) + "）")
     + kv("质量调整", adjustments)
     + kv("估值（PE · PB · 安全边际）", valuationText(row), hintOf("valuation"))
-    + kv("市场状态 / 状态得分", regimeLabel(row) + "（" + confidencePct(row) + (regimeOf(row).applicable ? "，适用" : "，不适用") + "）", hintOf("regime"))
+    + kv("市场状态 / 状态得分", regimeLabel(row) + "（" + confidencePct(row) + "，" + (STATUS_LABELS[statusOf(row)] || statusOf(row)) + (regimeOf(row).applicable === false ? "；状态未适用" : "") + "）", hintOf("regime"))
     + kv("状态方向 / 仓位系数", fmt(regimeOf(row).direction) + " / " + fmt(regimeOf(row).position_scale))
     + kv("状态证据", (regimeOf(row).evidence || []).join("；") || "—")
-    + kv("拦截原因", (regimeOf(row).blockers || []).join("、") || "无")
+    + kv("拦截原因", whyOf(row) === "—" ? "无" : whyOf(row), hintOf("why"))
     + entries
     + kv(EXIT_LABELS.long_fast, fmt(exits.long_fast)) + kv(EXIT_LABELS.long_slow, fmt(exits.long_slow))
     + kv(EXIT_LABELS.short_fast, fmt(exits.short_fast)) + kv(EXIT_LABELS.short_slow, fmt(exits.short_slow))
@@ -597,7 +643,8 @@ function renderSummary(){
   document.getElementById("summary").innerHTML =
     '<div class="box" title="' + regimeDetail + '"><b>' + regimeName + '</b><span>市场总开关'
       + (regimeDetail ? "（" + regimeDetail + "）" : "") + capText + confidence + '</span></div>'
-    + '<div class="box"><b>' + zones.triggered + '</b><span>已触发（A/B 级，可执行）</span></div>'
+    + '<div class="box"><b>' + rows.filter(row => statusOf(row) === "executable").length + '</b><span>可执行（已分配股数）</span></div>'
+    + '<div class="box"><b>' + zones.triggered + '</b><span>已触发（A/B 级）</span></div>'
     + '<div class="box"><b>' + zones.near + '</b><span>临近触发（≤2%）</span></div>'
     + '<div class="box"><b>' + zones.watch + '</b><span>观察仓（A/B 级未触发）</span></div>'
     + '<div class="box"><b>' + rest + '</b><span>其余（未评级/未触发）</span></div>'
@@ -669,13 +716,14 @@ function distanceText(row){
 function whyOf(row){
   const kind = statusOf(row);
   if (kind === "no_data") return "缺 bar / 预热不足 / 指标不可用";
-  if (kind === "not_applicable") {
-    const blockers = regimeOf(row).blockers || [];
-    return blockers.length ? blockers.join("、") : "状态系数为 0";
-  }
+  const block = regimeBlock(row);
+  if (kind === "not_applicable") return block || "状态系数为 0";
   if (kind === "risk_blocked") return PF_REASON[row.symbol] || "组合风控裁剪";
   const item = PF_BY[row.symbol];
-  if (item && item.capped) return "组合上限裁剪：" + item.suggested_qty + " → " + item.qty;
+  const cap = item && item.capped ? "组合上限裁剪：" + item.suggested_qty + " → " + item.qty : "";
+  if (block && cap) return block + "；" + cap;
+  if (block) return block;
+  if (cap) return cap;
   return "—";
 }
 function renderTable(rows){
@@ -737,8 +785,8 @@ document.getElementById("reset").addEventListener("click", () => {
   adx.classList.remove("on"); adx.setAttribute("aria-pressed", "false");
   render();
 });
-renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + item.symbol + "（" + item.funds + "）：" + item.error + "</li>");
-renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + item.symbol + "：" + item.bar_count + " 根，" + item.reason + "，预热不足</li>");
+renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + htmlText(item.symbol) + "（" + htmlText(item.funds) + "）：" + htmlText(item.error) + "</li>");
+renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + htmlText(item.symbol) + "：" + htmlText(item.bar_count) + " 根，" + htmlText(item.reason) + "，预热不足</li>");
 function copyText(text){
   if (navigator.clipboard && navigator.clipboard.writeText) {
     return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
@@ -759,9 +807,16 @@ document.querySelectorAll(".pf-table .copy").forEach(button => button.addEventLi
 const copyAll = document.getElementById("copy-all");
 if (copyAll) copyAll.addEventListener("click", () => {
   const rows = (PF && PF.allocations) || [];
-  const header = "代码\t方向\t股数\t参考价\t止损";
-  const body = rows.map(item => [item.symbol, item.side === "long" ? "做多" : "做空", item.qty, item.price, item.stop].join("\t"));
-  copyText([header].concat(body).join("\\n"));
+  const header = "代码\t方向\t股数\t参考价\t止损\t状态阻断";
+  const body = rows.map(item => {
+    const row = (DATA.rows || []).find(candidate => candidate.symbol === item.symbol);
+    return [item.symbol, item.side === "long" ? "做多" : "做空", item.qty, item.price, item.stop, row ? regimeBlock(row) : ""].join("\t");
+  });
+  const label = copyAll.textContent;
+  copyText([header].concat(body).join("\\n")).then(() => {
+    copyAll.textContent = "已复制";
+    setTimeout(() => { copyAll.textContent = label; }, 1200);
+  });
 });
 const exportCsv = document.getElementById("export-csv");
 if (exportCsv) exportCsv.addEventListener("click", () => {

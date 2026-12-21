@@ -10,7 +10,7 @@ import urllib.request
 
 from .market_snapshot import Bar
 
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) inv-trend-trading/1.0"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) inv-trend-platform/1.0"
 QUOTE_URL = "https://qt.gtimg.cn/q={code}"
 KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,320,qfq"
 

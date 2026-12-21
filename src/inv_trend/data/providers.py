@@ -225,7 +225,7 @@ class YahooChartProvider(AdapterDefaults):
         url = f"{self.base_url}/{request.instrument.source_symbol}?{query}"
         raw_payload = get_bytes_with_retry(
             url, timeout=self.timeout, retries=self.retries,
-            headers={"User-Agent": "inv-trend-trading/0.1"},
+            headers={"User-Agent": "inv-trend-platform/0.1"},
         )
         payload = json.loads(raw_payload)
         result = (payload.get("chart", {}).get("result") or [None])[0]

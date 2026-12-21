@@ -107,9 +107,11 @@ REGIME_CONFIRM_BARS = _THRESHOLDS.regime_confirm_bars
 def _regime(checks, config):
     """Classify the completed D1 tape with the shared, confirmed state layer.
 
-    The longest two configured averages carry the structural test; each bar in
-    the confirmation window is classified with the closes available up to that
-    bar, so no future close can enter the verdict.
+    The longest two configured averages carry the structural test.  Every
+    completed bar is classified from closes available up to that bar, then the
+    full series is confirmed.  A window of only the last confirm_bars reads
+    is not a confirmation filter: the incumbent becomes whatever the state
+    was N-1 bars ago, so a one-day blip is published late instead of rejected.
     """
 
     periods = sorted(int(period) for period in getattr(config, "sma_periods", ()) or ())
@@ -123,8 +125,6 @@ def _regime(checks, config):
         efficiency_window=_THRESHOLDS.efficiency_window,
         confirm_bars=REGIME_CONFIRM_BARS,
     )
-    position = len(base) - 1
-    start = max(0, position - REGIME_CONFIRM_BARS + 1)
     window_assessments = [
         assess_regime_from_row(
             base.iloc[index],
@@ -133,7 +133,7 @@ def _regime(checks, config):
             closes=list(base["close"].iloc[max(0, index - window): index + 1]),
             thresholds=thresholds,
         )
-        for index in range(start, position + 1)
+        for index in range(len(base))
     ]
     return confirm_assessment(window_assessments, confirm_bars=REGIME_CONFIRM_BARS)
 
@@ -173,7 +173,9 @@ def _sizing(equity: float, risk_pct: float, stop_n: float, atr, regime) -> dict:
     return {
         "state_scale": round(float(getattr(regime, "position_scale", 0.0)), 4),
         "side_scale": {side: round(value, 4) for side, value in scales.items()},
-        "risk_pct_effective": round(float(risk_pct) * scales.get("long", 0.0), 6),
+        "risk_pct_effective": round(
+            float(risk_pct) * float(getattr(regime, "position_scale", 0.0)), 6
+        ),
         "base_qty": {"long": base, "short": base},
         "adjusted_qty": _sized_qty(equity, risk_pct, stop_n, atr, regime),
     }

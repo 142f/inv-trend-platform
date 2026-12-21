@@ -109,8 +109,8 @@ _TEMPLATE = """<!DOCTYPE html>
   <div class="bar-inner">
     <div class="controls">
       <input id="q" placeholder="搜索代码（前缀）" aria-label="搜索代码">
-      <select id="fund"><option value="">全部基金</option><option>QQQ</option><option>SPY</option><option value="both">两边都有</option></select>
-      <select id="bucket"><option value="">全部档位</option><option>强多</option><option>偏多</option><option>中性</option><option>偏空</option><option>强空</option></select>
+      <select id="fund" aria-label="基金"><option value="">全部基金</option><option>QQQ</option><option>SPY</option><option value="both">两边都有</option></select>
+      <select id="bucket" aria-label="方向档位"><option value="">全部档位</option><option>强多</option><option>偏多</option><option>中性</option><option>偏空</option><option>强空</option></select>
       <button type="button" id="adx" aria-pressed="false">只看 ADX≥25</button>
       <button type="button" id="vol" aria-pressed="false">只看放量</button>
       <button type="button" id="warm" aria-pressed="false">只看预热不足</button>
@@ -153,6 +153,11 @@ document.getElementById("lede").textContent =
   "。八票偏度分把每只股票在各方向系统上的投票求和；颜色沿用本页口径：多＝红、空＝绿、中／混＝灰。仅指标展示，非投资建议。";
 
 function vote(v){ return v === "多" ? 1 : v === "空" ? -1 : 0; }
+// 唐奇安通道由复权序列算出（price_basis=provider_adjusted_close），比较必须用同一口径的
+// 复权收盘；用原始收盘会让除权标的（实测 WMT/LIN/ADP/HD）凭空多出 +1 的多头票。
+function basisClose(row){
+  return (row.adjusted_close === null || row.adjusted_close === undefined) ? row.close : row.adjusted_close;
+}
 function diVote(row){
   if (row.plus_di === null || row.plus_di === undefined || row.minus_di === null || row.minus_di === undefined) return 0;
   if (row.plus_di > row.minus_di) return 1;
@@ -163,17 +168,18 @@ function dcVote(row, period){
   const c = row.channel; if (!c) return 0;
   const hi = period === 20 ? c.high_20 : c.high_55;
   const lo = period === 20 ? c.low_20 : c.low_55;
-  const close = row.close;
+  const close = basisClose(row);
   if (close === null || close === undefined || hi === null || hi === undefined || lo === null || lo === undefined) return 0;
   if (close >= hi) return 1;
   if (close <= lo) return -1;
   return 0;
 }
 function votes(row){
+  const pairs = row.pairs || {};
   return [
-    { name:"ema_10_20", raw:row.pairs["10_20"], v:vote(row.pairs["10_20"]) },
-    { name:"ema_10_55", raw:row.pairs["10_55"], v:vote(row.pairs["10_55"]) },
-    { name:"ema_20_55", raw:row.pairs["20_55"], v:vote(row.pairs["20_55"]) },
+    { name:"ema_10_20", raw:pairs["10_20"], v:vote(pairs["10_20"]) },
+    { name:"ema_10_55", raw:pairs["10_55"], v:vote(pairs["10_55"]) },
+    { name:"ema_20_55", raw:pairs["20_55"], v:vote(pairs["20_55"]) },
     { name:"sma", raw:row.sma_bias, v:vote(row.sma_bias) },
     { name:"macd", raw:row.macd, v:vote(row.macd) },
     { name:"di", raw:diVote(row) > 0 ? "多" : diVote(row) < 0 ? "空" : "中", v:diVote(row) },
@@ -238,8 +244,9 @@ function scoreBar(score){
   return '<span class="score"><span class="rail"><i style="' + side + ';width:' + (width / 2) + '%;background:' + color + '"></i></span><b>' + (score > 0 ? "+" : "") + score + '</b></span>';
 }
 function detail(row){
-  const position55 = (row.channel && row.close !== null && row.channel.high_55 !== undefined && row.channel.high_55 !== row.channel.low_55)
-    ? Math.round((row.close - row.channel.low_55) / (row.channel.high_55 - row.channel.low_55) * 100) : null;
+  const close = basisClose(row);
+  const position55 = (row.channel && close !== null && close !== undefined && row.channel.high_55 !== undefined && row.channel.high_55 !== row.channel.low_55)
+    ? Math.round((close - row.channel.low_55) / (row.channel.high_55 - row.channel.low_55) * 100) : null;
   const voteRows = row._votes.map(item => {
     return "<div><dt>" + (SYSTEMS.find(s => s[0] === item.name) || ["", item.name])[1] + '</dt><dd class="' + item.raw + '">' + item.raw + "（票 " + (item.v > 0 ? "+1" : item.v < 0 ? "−1" : "0") + "）</dd></div>";
   }).join("");
@@ -307,8 +314,8 @@ bindActivate(document, "th[data-k]", th => {
   if (state.sort === th.dataset.k) state.desc = !state.desc; else { state.sort = th.dataset.k; state.desc = false; }
   render();
 });
-renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + item.symbol + "（" + item.funds + "）：" + item.error + "</li>");
-renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + item.symbol + "：" + item.bar_count + " 根，" + item.reason + "，预热不足</li>");
+renderList(document.getElementById("fails"), DATA.failed, item => "<li>" + htmlText(item.symbol) + "（" + htmlText(item.funds) + "）：" + htmlText(item.error) + "</li>");
+renderList(document.getElementById("incomplete"), DATA.incomplete || [], item => "<li>" + htmlText(item.symbol) + "：" + htmlText(item.bar_count) + " 根，" + htmlText(item.reason) + "，预热不足</li>");
 drawDistribution();
 function syncControls(){
   document.getElementById("q").value = state.q;

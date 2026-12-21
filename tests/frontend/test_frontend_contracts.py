@@ -106,8 +106,11 @@ class TestAccessibility:
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="未安装 node，跳过 JS 单测")
 def test_javascript_unit_suite_passes() -> None:
+    # 显式列出测试文件：Node 22 的 `--test tests/` 会把目录当模块加载而报 MODULE_NOT_FOUND，
+    # 传文件列表在 Node 20 与 22 上行为一致（103 项 JS 单测）。
+    test_files = sorted(f"tests/{path.name}" for path in (FRONTEND / "tests").glob("*.test.mjs"))
     result = subprocess.run(
-        ["node", "--test", "tests/"],
+        ["node", "--test", *test_files],
         cwd=str(FRONTEND),
         capture_output=True,
         text=True,

@@ -5,13 +5,13 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 
-from inv_trend.adapters.multi_asset.config import load_config
-from inv_trend.adapters.multi_asset.data.builder import (
-    DEFAULT_DATASET_DIRS,
-    build_unified_processed_data,
+
+_DEFAULT_DATASET_DIRS_HINT = (
+    "defaults to the eight built-in dataset directories: "
+    "data_2010_xau_btc, data_2015_xau_btc, data_2020_xau_btc, data_2022_xau_btc, "
+    "data_xau_earliest, data_external_xau_btc, data_external_xau_btc_xag_eth, "
+    "data_external_equities"
 )
-from inv_trend.application.backtest.core_dataset_runner import build_metal_tech_core_dataset
-from inv_trend.adapters.multi_asset.us_trend_alerts import TrendAlertConfig, run_us_trend_alerts
 
 
 def main() -> None:
@@ -20,7 +20,7 @@ def main() -> None:
 
     build = subparsers.add_parser("build", help="Build the unified processed_data directory.")
     build.add_argument("--output-dir", default="processed_data")
-    build.add_argument("--dataset-dirs", nargs="+", default=DEFAULT_DATASET_DIRS)
+    build.add_argument("--dataset-dirs", nargs="+", default=None, help=_DEFAULT_DATASET_DIRS_HINT)
     core = subparsers.add_parser("build-metal-tech-core", help="Build the metal + tech core dataset and backtest report.")
     core.add_argument("--processed-dir", default="processed_data")
     core.add_argument("--output-dir", default="processed_data")
@@ -48,6 +48,9 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "build":
+        # 重依赖只在真正执行对应子命令时导入，--help 与参数错误保持轻量启动。
+        from inv_trend.adapters.multi_asset.data.builder import build_unified_processed_data
+
         summary = build_unified_processed_data(
             dataset_dirs=args.dataset_dirs,
             output_dir=args.output_dir,
@@ -56,6 +59,9 @@ def main() -> None:
         for key, value in summary.items():
             print(f"{key}: {value}")
     if args.command == "build-metal-tech-core":
+        from inv_trend.adapters.multi_asset.config import load_config
+        from inv_trend.application.backtest.core_dataset_runner import build_metal_tech_core_dataset
+
         config = load_config(args.config)
         config = replace(
             config,
@@ -73,6 +79,11 @@ def main() -> None:
             print(f"{key}: {value}")
     if args.command == "us-trend-alerts":
         import logging
+
+        from inv_trend.adapters.multi_asset.us_trend_alerts import (
+            TrendAlertConfig,
+            run_us_trend_alerts,
+        )
 
         logging.basicConfig(
             level=logging.INFO if args.verbose else logging.WARNING,

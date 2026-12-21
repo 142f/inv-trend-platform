@@ -195,6 +195,7 @@ function renderList(el, items, format){
   if (!el) return;
   el.innerHTML = items.map(format).join("") || "<li>没有</li>";
 }
+function htmlText(value){return String(value ?? "—").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function togglePressed(el, on){
   if (!el) return;
   el.classList.toggle("on", on);
@@ -315,6 +316,8 @@ OVERVIEW_TABS: tuple[tuple[str, str], ...] = (
     ("美股前100市场温度面板.html", "市场温度"),
     ("美股前100指标看板.html", "标的指标"),
     ("美股前100方向偏度总览.html", "方向共识"),
+    ("美股前100投资决策面板.html", "投资决策"),
+    ("美股前100策略与信号.html", "策略与信号"),
 )
 
 TABS_CSS = """
@@ -373,4 +376,3 @@ def render_document(
         else:
             document = document.replace("<body>", "<body>\n" + nav, 1)
     return document
-

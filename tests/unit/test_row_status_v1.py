@@ -63,6 +63,13 @@ def test_capped_but_positive_stays_executable() -> None:
     assert classify_row_status([row], plan)["BIG"] == STATUS_EXECUTABLE
 
 
+def test_funded_row_stays_executable_when_regime_is_not_applicable() -> None:
+    row = _row("SOFT", applicable=False, scale=0.5)
+    plan = allocate_portfolio([row], equity=100_000.0, risk_pct=0.005, stop_n=2.0)
+    assert plan["allocations"][0]["qty"] > 0
+    assert classify_row_status([row], plan)["SOFT"] == STATUS_EXECUTABLE
+
+
 def test_market_gate_zero_is_risk_blocked() -> None:
     class Gate:
         cap_scale = 0.0

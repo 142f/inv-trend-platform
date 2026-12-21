@@ -43,7 +43,7 @@ from inv_trend.data.market_snapshot import (
     validate_snapshot,
 )
 
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) inv-trend-trading/1.0"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) inv-trend-platform/1.0"
 YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1y&interval=1d"
 EM_KLINE = (
     "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={secid}"

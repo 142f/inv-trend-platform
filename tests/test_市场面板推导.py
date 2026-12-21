@@ -131,6 +131,19 @@ def test_decision_carries_regime_and_sizing_audit():
     assert sizing["risk_pct_effective"] == pytest.approx(0.005 * sizing["state_scale"])
 
 
+def test_effective_risk_follows_state_scale_on_a_short_regime():
+    from types import SimpleNamespace
+
+    from inv_trend.application.market_panels.决策推导 import _sizing
+
+    regime = SimpleNamespace(position_scale=0.8, direction="short")
+    sizing = _sizing(100_000.0, 0.005, 2.0, 1.5, regime)
+    assert sizing["side_scale"] == {"long": 0.0, "short": 0.8}
+    assert sizing["risk_pct_effective"] == pytest.approx(0.005 * 0.8)
+    assert sizing["adjusted_qty"]["long"] == 0
+    assert sizing["adjusted_qty"]["short"] > 0
+
+
 def test_short_history_degrades_to_nulls_without_raising():
     bars = _bars(list(np.linspace(100.0, 110.0, 12)))
     decision, _prepared = _decision(bars)
@@ -206,6 +219,17 @@ def test_aggregate_market_counts_medians_and_temperature():
     assert market["breakout_balance_pct"] == 33.3
     expected = 0.4 * 33.3 + 0.3 * 66.7 + 0.3 * 33.3
     assert market["temperature_score"] == pytest.approx(round(expected, 1))
+
+
+def test_breadth_compares_the_adjusted_close_against_sma_and_ema():
+    # 真实 payload（2026-11-27）里 UNP/PLD 的原始收盘高于 SMA20，而复权收盘仍在 SMA20 之下。
+    # SMA/EMA 由复权序列算出（price_basis=provider_adjusted_close），宽度必须用同一口径比较。
+    row = _row("UNP", close=297.89, sma20=297.2456, ema55=280.0, macd="多", adx=20.0, rel=1.0,
+               grade="C", direction="long", breakouts=[])
+    row["adjusted_close"] = 296.4891
+    market = aggregate_market([row], as_of="2026-11-27", generated_at="2026-11-27T00:00:00Z", data_health={})
+    assert market["breadth"]["above_sma20_pct"] == 0.0
+    assert market["breadth"]["above_ema55_pct"] == 100.0
 
 
 def test_append_history_replaces_same_day_and_caps_records(tmp_path):

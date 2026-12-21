@@ -141,6 +141,26 @@ def test_summary_ranks_by_sharpe(tmp_path) -> None:
     assert summary["rows"][0]["cagr"] == 0.05
 
 
+def test_summary_median_is_the_true_median_for_even_runs(tmp_path) -> None:
+    from inv_trend.application.backtest.panel_strategy import save_artifact, summarize_artifacts
+
+    for symbol, sharpe in (("AAA", 0.2), ("BBB", 0.9), ("CCC", 0.5), ("DDD", 0.7)):
+        save_artifact(
+            {
+                "schema": "panel_backtest/v1",
+                "symbol": symbol,
+                "evaluated_bars": 10,
+                "trades": [],
+                "metrics": {"sharpe_ratio": sharpe, "total_return": sharpe / 10},
+            },
+            tmp_path / f"panel_{symbol}.json",
+        )
+    summary = summarize_artifacts(sorted(tmp_path.glob("panel_*.json")))
+    # 旧实现取上中位 0.7/0.07；4 个标的的真中位数是中间两数的均值。
+    assert summary["median_sharpe"] == pytest.approx(0.6)
+    assert summary["median_total_return"] == pytest.approx(0.06)
+
+
 def test_delay_shifts_the_fill_one_more_bar() -> None:
     from inv_trend.application.backtest.panel_strategy import run_panel_backtest
 
@@ -154,6 +174,44 @@ def test_delay_shifts_the_fill_one_more_bar() -> None:
     first_base = pd.Timestamp(base["trades"][0]["entry_time"])
     first_delayed = pd.Timestamp(delayed["trades"][0]["entry_time"])
     assert first_delayed > first_base
+
+
+def test_curve_marks_a_position_only_from_its_fill_bar() -> None:
+    result = run_panel_backtest(
+        _bars(), DailyChecksConfig(), settings=PanelBacktestConfig(warmup_bars=210)
+    )
+    curve = result["equity_curve"]
+    stamps = [item["timestamp"] for item in curve]
+    assert result["trades"]
+    # 第一笔成交之前权益必须原地不动：旧实现会在信号日提前记入次日开盘到收盘的浮盈。
+    first_entry = stamps.index(result["trades"][0]["entry_time"])
+    assert {item["equity"] for item in curve[:first_entry]} == {100_000.0}
+    for trade in result["trades"]:
+        loc = stamps.index(trade["entry_time"])
+        # 信号日当天不能提前标记持仓，成交 bar 才挂上持仓方向。
+        assert curve[loc - 1]["position"] == 0
+        assert curve[loc]["position"] == (1 if trade["side"] == "long" else -1)
+
+
+def test_unclosed_position_is_reported_with_unrealized_pnl() -> None:
+    result = run_panel_backtest(
+        _bars(), DailyChecksConfig(), settings=PanelBacktestConfig(warmup_bars=210)
+    )
+    last = result["equity_curve"][-1]
+    assert last["position"] == 1
+    assert result["metrics"]["open_position_count"] == 1
+    assert result["metrics"]["unrealized_pnl"] > 0
+    assert result["metrics"]["ending_equity"] == last["equity"]
+
+
+def test_delayed_fill_never_exits_before_entry() -> None:
+    result = run_panel_backtest(
+        _bars(420), DailyChecksConfig(),
+        settings=PanelBacktestConfig(warmup_bars=210, delay_bars=1),
+    )
+    assert result["trades"]
+    for trade in result["trades"]:
+        assert pd.Timestamp(trade["exit_time"]) >= pd.Timestamp(trade["entry_time"])
 
 
 def test_split_windows_is_chronological_and_disjoint() -> None:

@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 import math
 
-__all__ = ["floor_to_step", "step_decimals"]
+__all__ = ["adverse_to_step", "floor_to_step", "step_decimals"]
 
 # A quotient within this relative tolerance of an integer is treated as that
 # integer.  It is far below any economically meaningful fraction of a lot
@@ -45,6 +45,39 @@ def step_decimals(step: float) -> int:
     return min(max(decimals, 0), _MAX_DECIMALS)
 
 
+def adverse_to_step(
+    value: float, step: float, *, against: str, name: str = "price"
+) -> float:
+    """Snap ``value`` to ``step``, rounding against the trader when inexact.
+
+    A quotient within the representation tolerance of an integer is that
+    integer.  ``floor(value / step) * step`` is not safe: ``0.3 / 0.1`` is
+    ``2.9999999999999996``, and a sell then fills a whole tick too low.
+    ``against`` is ``down`` for sells and quantity floors, ``up`` for buys.
+    """
+
+    if against not in ("down", "up"):
+        raise ValueError(f"{name}: against must be down or up")
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ValueError(f"{name}: numeric value required")
+    if not math.isfinite(value) or not isinstance(step, (int, float)) or isinstance(step, bool):
+        raise ValueError(f"{name}: finite value and step required")
+    if not math.isfinite(step):
+        raise ValueError(f"{name}: finite value and step required")
+    if step <= 0:
+        raise ValueError(f"{name}: positive step required")
+    quotient = value / step
+    nearest = round(quotient)
+    tolerance = _QUOTIENT_TOLERANCE * max(1.0, abs(nearest))
+    if abs(quotient - nearest) <= tolerance:
+        steps = nearest
+    elif against == "down":
+        steps = math.floor(quotient)
+    else:
+        steps = math.ceil(quotient)
+    return round(steps * step, step_decimals(step))
+
+
 def floor_to_step(value: float, step: float, *, name: str = "quantity") -> float:
     """Round ``value`` down to an exact multiple of ``step``.
 
@@ -52,14 +85,4 @@ def floor_to_step(value: float, step: float, *, name: str = "quantity") -> float
     of returning a silently wrong size.
     """
 
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        raise ValueError(f"{name}: numeric value required")
-    if not math.isfinite(value) or not math.isfinite(step):
-        raise ValueError(f"{name}: finite value and step required")
-    if step <= 0:
-        raise ValueError(f"{name}: positive step required")
-    quotient = value / step
-    nearest = round(quotient)
-    tolerance = _QUOTIENT_TOLERANCE * max(1.0, abs(nearest))
-    steps = nearest if abs(quotient - nearest) <= tolerance else math.floor(quotient)
-    return round(steps * step, step_decimals(step))
+    return adverse_to_step(value, step, against="down", name=name)

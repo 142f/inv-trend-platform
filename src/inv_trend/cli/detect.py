@@ -5,17 +5,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import pandas as pd
-
-from inv_trend.adapters.detector.alerts.notifier import (
-    CompositeNotifier,
-    ConsoleNotifier,
-    JsonLinesNotifier,
-)
-from inv_trend.adapters.detector.config.loader import load_strategy_config
-from inv_trend.adapters.detector.storage.signal_repository import JsonSignalRepository
-from inv_trend.application import DetectorService
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +18,18 @@ def main() -> None:
     parser.add_argument("--data-root", default="data")
     parser.add_argument("--allow-research-data", action="store_true")
     args = parser.parse_args()
+
+    # 参数解析完成后再导入重依赖，--help 与参数错误路径保持轻量启动。
+    import pandas as pd
+
+    from inv_trend.adapters.detector.alerts.notifier import (
+        CompositeNotifier,
+        ConsoleNotifier,
+        JsonLinesNotifier,
+    )
+    from inv_trend.adapters.detector.config.loader import load_strategy_config
+    from inv_trend.adapters.detector.storage.signal_repository import JsonSignalRepository
+    from inv_trend.application import DetectorService
 
     from inv_trend.application import load_detector_asset_configs
 

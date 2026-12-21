@@ -243,3 +243,48 @@ def test_chart_payload_preserves_missing_values_timezones_and_input():
     assert payload[0]["timestamp"] == "2024-01-01T00:00:00+08:00"
     assert _series_payload(frame.iloc[:0]) == []
     pd.testing.assert_frame_equal(frame, original)
+
+
+def test_daily_artifact_publishers_keep_bytes_and_survive_failed_replace(tmp_path, monkeypatch):
+    """Canonical daily files must match the historical encoding and stay intact if replace fails."""
+
+    from inv_trend.adapters.daily import artifact_io
+    from inv_trend.infra import 文件操作
+
+    json_path = tmp_path / "nested" / "result.json"
+    text_path = tmp_path / "nested" / "report.txt"
+    csv_path = tmp_path / "nested" / "rows.csv"
+    artifact_io._write_json(json_path, {"label": "中文", "count": 1})
+    artifact_io._write_text(text_path, "甲\n乙\n")
+    artifact_io._write_csv(
+        csv_path,
+        [{"symbol": "BTC", "note": "中文,逗号"}],
+        ("symbol", "note"),
+    )
+    assert json_path.read_bytes() == '{\n  "label": "中文",\n  "count": 1\n}\n'.encode("utf-8")
+    assert text_path.read_bytes() == "甲\n乙\n".encode("utf-8")
+    assert csv_path.read_bytes() == "\ufeffsymbol,note\r\nBTC,\"中文,逗号\"\r\n".encode("utf-8")
+    previous = {
+        json_path: json_path.read_bytes(),
+        text_path: text_path.read_bytes(),
+        csv_path: csv_path.read_bytes(),
+    }
+
+    def fail(*args, **kwargs):
+        raise PermissionError("target is in use")
+
+    monkeypatch.setattr(文件操作.os, "replace", fail)
+    with pytest.raises(PermissionError, match="in use"):
+        artifact_io._write_json(json_path, {"count": 2})
+    with pytest.raises(PermissionError, match="in use"):
+        artifact_io._write_text(text_path, "replaced")
+    with pytest.raises(PermissionError, match="in use"):
+        artifact_io._write_csv(csv_path, [{"symbol": "ETH", "note": "x"}], ("symbol", "note"))
+    assert json_path.read_bytes() == previous[json_path]
+    assert text_path.read_bytes() == previous[text_path]
+    assert csv_path.read_bytes() == previous[csv_path]
+    assert {path.name for path in (tmp_path / "nested").iterdir()} == {
+        "result.json",
+        "report.txt",
+        "rows.csv",
+    }

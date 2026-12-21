@@ -20,7 +20,7 @@ __all__ = ["SecTransport", "SecHttpTransport"]
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
-DEFAULT_USER_AGENT = "inv-trend-trading research contact@example.com"
+DEFAULT_USER_AGENT = "inv-trend-platform research contact@example.com"
 
 EPS_TAGS = ("EarningsPerShareDiluted", "EarningsPerShareBasic")
 OCF_TAGS = ("NetCashProvidedByUsedInOperatingActivities",)

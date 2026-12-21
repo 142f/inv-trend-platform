@@ -109,6 +109,34 @@ def test_portfolio_fills_the_last_whole_lot_the_budget_allows():
     assert account.cash == pytest.approx(900.0)
 
 
+def test_sell_fill_keeps_an_exact_tick_instead_of_dropping_one():
+    """0.3 / 0.1 is 2.9999999999999996; a bare floor used to sell at 0.2."""
+
+    contracts = {
+        symbol: replace(research_contract(symbol), price_tick=0.1, quantity_step=0.1, min_quantity=0.1)
+        for symbol in CORE
+    }
+    account = PortfolioAccount(
+        contracts,
+        initial_cash=1200.0,
+        costs=CostModel(fee_bps=0.0, slippage_bps=0.0, carry_bps_year=0.0),
+        mode=ASSUMPTION,
+    )
+    prices = {symbol: 0.3 for symbol in CORE}
+    account.execute_open("2020-01-01T00:00:00+00:00", prices)
+    account.mark_close("2020-01-02T00:00:00+00:00", prices)
+    account.submit({"BTC": 0.25, "ETH": 0.0, "XAU": 0.0, "XAG": 0.0}, "2020-01-02T00:00:00+00:00")
+    account.execute_open("2020-01-03T00:00:00+00:00", prices)
+    buy = next(item for item in account.fills if item["symbol"] == "BTC")
+    assert buy["price"] == 0.3
+    account.mark_close("2020-01-04T00:00:00+00:00", prices)
+    account.submit({"BTC": 0.0, "ETH": 0.0, "XAU": 0.0, "XAG": 0.0}, "2020-01-04T00:00:00+00:00")
+    account.execute_open("2020-01-05T00:00:00+00:00", prices)
+    sell = [item for item in account.fills if item["symbol"] == "BTC"][-1]
+    assert sell["quantity"] < 0
+    assert sell["price"] == 0.3
+
+
 # --------------------------------------------------------------------------- #
 # 2. A checkpoint must accept every UTC clock the API itself accepts.
 # --------------------------------------------------------------------------- #

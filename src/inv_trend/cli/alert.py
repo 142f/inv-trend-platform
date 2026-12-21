@@ -7,20 +7,6 @@ from datetime import datetime, timedelta, timezone
 import sys
 import time
 
-from inv_trend.data import HistoricalDataService, load_bars
-from inv_trend.data.providers import (
-    HoldingsCsvProvider,
-    OFFICIAL_QQQ_HOLDINGS_URL,
-    OFFICIAL_SPY_HOLDINGS_URL,
-)
-from rich.console import Console
-
-from inv_trend.adapters.detector.alerts import JsonLinesNotifier
-from inv_trend.adapters.detector.alerts.breakout import scan_configured_d1
-from inv_trend.adapters.detector.alerts.report import render_and_write_report
-from inv_trend.adapters.detector.models import AssetConfig, Market
-from inv_trend.adapters.detector.storage.signal_repository import JsonSignalRepository
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -53,6 +39,21 @@ def main() -> None:
         parser.error("--refresh-before-scan requires --universe qqq-spy-top50")
     if args.refresh_official_holdings and args.universe != "qqq-spy-top50":
         parser.error("--refresh-official-holdings requires --universe qqq-spy-top50")
+
+    # 参数校验通过后才加载重依赖，--help 与参数错误路径保持轻量启动。
+    from rich.console import Console
+
+    from inv_trend.adapters.detector.alerts import JsonLinesNotifier
+    from inv_trend.adapters.detector.alerts.breakout import scan_configured_d1
+    from inv_trend.adapters.detector.alerts.report import render_and_write_report
+    from inv_trend.adapters.detector.models import AssetConfig, Market
+    from inv_trend.adapters.detector.storage.signal_repository import JsonSignalRepository
+    from inv_trend.data import HistoricalDataService, load_bars
+    from inv_trend.data.providers import (
+        HoldingsCsvProvider,
+        OFFICIAL_QQQ_HOLDINGS_URL,
+        OFFICIAL_SPY_HOLDINGS_URL,
+    )
 
     cycle = 0
     while True:

@@ -7,7 +7,7 @@ import numpy as np
 
 from .四资产合同_v1 import CORE, utc
 from .阶段协议_v1 import digest
-from .数量步长_v1 import floor_to_step
+from .数量步长_v1 import adverse_to_step, floor_to_step
 
 
 def _json_state(value):
@@ -155,8 +155,9 @@ class PortfolioAccount:
             base = opens[s]
             raw = base * (1 + side * self.costs.slippage_bps / 10000)
             # Round against the trader, then account for the full price impact once.
-            price = (math.ceil(raw / spec.price_tick) if side > 0 else
-                     math.floor(raw / spec.price_tick)) * spec.price_tick
+            price = adverse_to_step(
+                raw, spec.price_tick, against="up" if side > 0 else "down", name="fill price",
+            )
             unit = price * spec.contract_multiplier
             requested = abs(delta)
             qty = min(requested, capacity[s] / unit)

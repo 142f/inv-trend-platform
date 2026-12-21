@@ -29,6 +29,8 @@ def test_one_stale_row_blocks_the_whole_report() -> None:
     assert report["fresh"] is False
     assert report["stale_count"] == 1
     assert "OLD" in report["stale_symbols"]
+    # 整体已不新鲜时 status 必须同步为 stale（不能仍报 fresh）。
+    assert report["status"] == "stale"
 
 
 def test_row_without_as_of_is_not_silently_fresh() -> None:

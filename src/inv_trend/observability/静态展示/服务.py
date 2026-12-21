@@ -10,6 +10,20 @@ from urllib.parse import quote, unquote, urlsplit
 
 from .目录 import GENERATED_FILES, GROUPS, pages_in_group
 
+_NOT_FOUND_PAGE = """<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>页面不存在</title>
+<style>
+body{margin:0;background:#f6f3ec;color:#1c1915;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(640px,100%);margin:48px auto;padding:0 16px}
+a{color:#0c5c56}
+a:focus-visible{outline:2px solid #0c5c56;outline-offset:3px}
+</style>
+<main><h1>页面不存在</h1>
+<p>这个地址没有对应的展示页。</p>
+<p><a href="/">返回页面目录</a></p></main></html>""".encode("utf-8")
+
 PACKAGE = "inv_trend.observability.静态展示"
 PAGES_ROOT = resources.files(PACKAGE).joinpath("pages")
 ALLOWED_SUFFIXES = {".html", ".js", ".css", ".ttf", ".txt", ".json"}
@@ -34,13 +48,15 @@ def _card(page, root: Path) -> str:
     href = "/pages/" + quote(page.path, safe="/")
     if available:
         link = f'<a href="{href}">{escape(page.title)}</a>'
-        status = "可预览"
+        status = '<span class="state state-ok">可预览</span>'
+        ready = " is-ready"
     else:
         link = escape(page.title)
-        status = "需先生成"
+        status = '<span class="state state-wait">需先生成</span>'
+        ready = " is-wait"
     return (
-        '<li><div class="row"><strong>' + link + '</strong>'
-        + f'<span class="state">{status}</span></div>'
+        f'<li class="card{ready}"><div class="row"><strong>' + link + '</strong>'
+        + status + '</div>'
         + '<p>' + escape(page.description) + '</p>'
         + f'<p class="hint">{escape(page.audience)} · {escape(page.cadence)}</p>'
         + f'<code>{escape(page.id)}</code></li>'
@@ -83,7 +99,11 @@ li{{background:#fffdf8;border:1px solid #e4ddd0;border-radius:12px;padding:16px 
 a{{color:#0c5c56;text-decoration:none;font-size:18px}}a:hover{{text-decoration:underline}}
 a:focus-visible{{outline:2px solid #0c5c56;outline-offset:3px}}
 p{{color:#5c564c;margin:8px 0}}
-.state{{font-size:12px;font-weight:700;color:#8a5a12;background:#f8efd8;border:1px solid #ead9b0;border-radius:999px;padding:2px 9px}}
+.state{{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid transparent}}
+.state-ok{{color:#146c47;background:#e6f5ee;border-color:#c9e8d8}}
+.state-wait{{color:#8a5a12;background:#f8efd8;border-color:#ead9b0}}
+li.is-ready:hover{{border-color:#b7cfc9}}
+li.is-wait{{background:#fbf8f2}}
 .hint{{font-size:13px;color:#7a736a;margin:6px 0 0}}
 code{{font-size:12px;color:#5c564c}}
 details.archive{{margin-top:26px;border-top:1px solid #e4ddd0;padding-top:10px}}
@@ -153,7 +173,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def _not_found(self) -> None:
-        self._send(404, "text/html; charset=utf-8", b"<h1>404</h1><p>page not found</p>")
+        self._send(404, "text/html; charset=utf-8", _NOT_FOUND_PAGE)
 
     def log_message(self, format: str, *args) -> None:
         return

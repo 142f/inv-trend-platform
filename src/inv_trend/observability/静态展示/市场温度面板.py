@@ -118,7 +118,7 @@ _TEMPLATE = """<!DOCTYPE html>
 const DATA = %DATA%;
 const HISTORY = %HISTORY%;
 const market = DATA.market || {};
-const HEALTH_KEYS = [["rows", "标的"], ["failed", "数据失败"], ["incomplete", "预热不足"], ["triggered_count", "已触发（全部评级）"], ["triggered_ab_count", "已触发 A/B 级（可执行）"], ["near_count", "临近触发"]];
+const HEALTH_KEYS = [["rows", "标的"], ["failed", "数据失败"], ["incomplete", "预热不足"], ["triggered_count", "已触发（全部评级）"], ["triggered_ab_count", "已触发 A/B 级"], ["near_count", "临近触发"]];
 const RATING_META = [
   ["A_long", "A 级多头", C.longDeep], ["A_short", "A 级空头", C.short],
   ["B_long", "B 级多头", C.longPale], ["B_short", "B 级空头", C.shortMid],
@@ -129,14 +129,22 @@ let window_ = 60;
 
 function renderHealth(){
   const health = market.data_health || {};
-  const boxes = HEALTH_KEYS.map(([key, label]) => {
+  let boxes = HEALTH_KEYS.map(([key, label]) => {
     const value = (key === "triggered_count" || key === "triggered_ab_count" || key === "near_count")
       ? market[key]
       : health[key];
     const shown = value !== undefined && value !== null ? value : "—";
     const warn = (key === "failed" || key === "incomplete") && shown > 0;
     return '<div class="box' + (warn ? " warn" : "") + '"><b>' + shown + (warn ? ' <span class="flag">异常</span>' : '') + '</b><span>' + label + '</span></div>';
-  }).join("")
+  }).join("");
+  const freshness = DATA.freshness || {};
+  const freshText = freshness.fresh === true ? "未过期" : freshness.fresh === false ? "已过期" : "未知";
+  const age = typeof freshness.age_days === "number" ? freshness.age_days.toFixed(1) : "—";
+  const limit = freshness.max_age_days === undefined || freshness.max_age_days === null ? "—" : freshness.max_age_days;
+  const reason = String(freshness.reason || "未提供原因").replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
+  const freshBox = '<div class="box' + (freshness.fresh === false ? " warn" : "") + '"><b>' + freshText
+    + '</b><span>是否过期 · ' + age + ' 天 / 上限 ' + limit + ' 天</span><span>' + reason + '</span></div>';
+  boxes += freshBox
     + '<div class="box"><b>' + (DATA.partial ? "盘中快照" : "收盘口径") + '</b><span>数据模式</span></div>'
     + '<div class="box"><b>' + (health.sources || []).join(" / ") + "</b><span>数据源</span></div>";
   document.getElementById("health").innerHTML = boxes;

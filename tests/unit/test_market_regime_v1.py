@@ -103,6 +103,14 @@ def test_efficiency_ratio_reads_only_the_requested_window() -> None:
     assert efficiency_ratio(tail[: window], window) is None
 
 
+def test_efficiency_ratio_rejects_a_hole_inside_the_window() -> None:
+    window = 4
+    clean = [10.0, 11.0, 12.0, 13.0, 14.0]
+    holed = [0.0, 100.0, 11.0, float("nan"), 13.0, 14.0]
+    assert efficiency_ratio(clean, window) is not None
+    assert efficiency_ratio(holed, window) is None
+
+
 def test_row_adapter_accepts_both_sma_column_names() -> None:
     common = {
         "close": 120.0, "adx": 32.0, "plus_di": 30.0, "minus_di": 12.0,

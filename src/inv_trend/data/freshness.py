@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from typing import Any
 
 
@@ -101,13 +102,21 @@ def bar_freshness(
         raw = bar.get("date") if isinstance(bar, dict) else (bar[0] if bar else None)
         if raw is None:
             continue
-        if isinstance(raw, (int, float)) or (isinstance(raw, str) and raw.isdigit()):
-            stamp = datetime.fromtimestamp(float(raw) / 1000.0, tz=timezone.utc)
-        else:
-            text = str(raw)
+        if (not isinstance(raw, bool) and isinstance(raw, (int, float))) or (
+            isinstance(raw, str) and raw.isdigit()
+        ):
+            number = float(raw)
+            if not math.isfinite(number):
+                continue
             try:
-                stamp = datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
-            except ValueError:
+                stamp = datetime.fromtimestamp(number / 1000.0, tz=timezone.utc)
+            except (ValueError, OverflowError, OSError):
+                continue
+        else:
+            # Keep the offset. replace(tzinfo=UTC) would relabel a +08 clock
+            # as UTC and make a stale bar look inside the budget.
+            stamp = _parse(raw)
+            if stamp is None:
                 continue
         if latest is None or stamp > latest:
             latest = stamp
@@ -116,14 +125,22 @@ def bar_freshness(
         return {"market": market, "latest_bar": None, "age_days": None,
                 "fresh": False, "reason": "K 线日期不可解析"}
     age_days = (now.astimezone(timezone.utc) - latest).total_seconds() / 86400.0
-    fresh = age_days <= float(max_age_days)
+    future = age_days < -5.0 / 1440.0
+    fresh = (not future) and age_days <= float(max_age_days)
     return {
         "market": market,
         "latest_bar": latest.isoformat(timespec="seconds"),
         "age_days": age_days,
         "max_age_days": int(max_age_days),
         "fresh": bool(fresh),
-        "reason": "最新 K 线在允许窗口内" if fresh else f"最新 K 线距今 {age_days:.2f} 天，超过 {max_age_days} 天",
+        "status": "clock_skew" if future else ("fresh" if fresh else "stale"),
+        "reason": (
+            "数据时间晚于本机时钟超过 5 分钟"
+            if future
+            else ("最新 K 线在允许窗口内"
+                  if fresh
+                  else f"最新 K 线距今 {age_days:.2f} 天，超过 {max_age_days} 天")
+        ),
     }
 
 
@@ -151,6 +168,7 @@ def market_freshness(
         clock = clock.replace(tzinfo=timezone.utc)
     stale: list[str] = []
     undated: list[str] = []
+    future: list[str] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -162,16 +180,30 @@ def market_freshness(
         age_days = (clock.astimezone(timezone.utc) - stamp).total_seconds() / 86400.0
         if age_days > float(max_age_days):
             stale.append(symbol)
+        elif age_days < -5.0 / 1440.0:
+            future.append(symbol)
     detail = ""
-    if stale or undated:
-        detail = f"{len(stale)} 行超过 {max_age_days} 天预算，{len(undated)} 行缺少 as_of"
+    if stale or undated or future:
+        detail = (f"{len(stale)} 行超过 {max_age_days} 天预算，"
+                  f"{len(undated)} 行缺少 as_of，{len(future)} 行时间超前")
+    final_fresh = bool(report.get("fresh")) and not stale and not undated and not future
+    if future:
+        final_status = "clock_skew"
+    elif final_fresh or not report.get("fresh"):
+        final_status = report.get("status")
+    else:
+        # 最新 bar 在预算内、但存在过期或缺日期行时整体已不新鲜，status 不能仍报 fresh。
+        final_status = "stale"
     return {
         **report,
         "row_count": len(rows),
         "stale_count": len(stale),
         "stale_symbols": stale[:20],
         "undated_symbols": undated[:20],
-        "fresh": bool(report.get("fresh")) and not stale and not undated,
+        "future_count": len(future),
+        "future_symbols": future[:20],
+        "status": final_status,
+        "fresh": final_fresh,
         "reason": detail or report.get("reason"),
     }
 

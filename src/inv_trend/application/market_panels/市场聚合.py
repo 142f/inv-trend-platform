@@ -89,7 +89,12 @@ def aggregate_market(rows: list[dict], *, as_of: str, generated_at: str, data_he
             near += 1
         state = (decision.get("volatility") or {}).get("state")
         volatility_counts[state if state in ("low", "normal", "high") else "unavailable"] += 1
-        close, adx = row.get("close"), row.get("adx")
+        # SMA/EMA 由复权序列算出（price_basis=provider_adjusted_close），比较必须用同一口径的
+        # 复权收盘；缺 adjusted_close 时退回原始 close。
+        close = row.get("adjusted_close")
+        if close is None:
+            close = row.get("close")
+        adx = row.get("adx")
         sma20 = (row.get("sma") or {}).get("20")
         ema55 = (row.get("ema") or {}).get("55")
         rel = row.get("relative_volume")

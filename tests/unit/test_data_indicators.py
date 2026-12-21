@@ -106,3 +106,14 @@ def test_bar_freshness_accepts_epoch_millis_and_date_strings():
     epoch = int(datetime(2026, 11, 19, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
     assert bar_freshness([[str(epoch), "1", "1", "1", "1", "1"]], now=now)["fresh"] is True
     assert bar_freshness([{"date": "2026-11-01"}], now=now)["fresh"] is False
+
+
+def test_bar_freshness_keeps_the_utc_instant_of_an_offset_timestamp():
+    now = datetime(2026, 1, 6, 0, 0, tzinfo=timezone.utc)
+    # 2026-01-02 03:12+08 is 2026-01-01 19:12Z: 4.2 days old, outside a 4-day budget.
+    # Relabeling +08 as UTC would shrink the age to about 3.87 days and pass.
+    report = bar_freshness(
+        [{"date": "2026-01-02T03:12:00+08:00"}], now=now, max_age_days=4,
+    )
+    assert report["fresh"] is False
+    assert report["age_days"] == pytest.approx(4.2, abs=0.01)

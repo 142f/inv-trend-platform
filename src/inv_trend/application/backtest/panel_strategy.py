@@ -8,6 +8,7 @@ out.  It is a research backtest: next-bar fills, no queue or partial fills.
 
 from __future__ import annotations
 
+import statistics
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -112,7 +113,10 @@ def run_panel_backtest(
             base.iloc[i + entry_offset].get("open") if i + entry_offset < len(base) else None
         )
 
-        if position is not None:
+        # 持仓只在成交那根 K 线（entry_index）及之后才算“已持有”：delay_bars>=1 时
+        # 成交还在更后面，此前的止损检查和盯市都不能碰它，否则会在成交前就“止损”并把
+        # 尚未发生的盈亏记进权益曲线。
+        if position is not None and position.entry_index <= i:
             position.bars_held += 1
             low, high = row.get("low"), row.get("high")
             closed = False
@@ -185,7 +189,7 @@ def run_panel_backtest(
 
         mark = float(row.get("close"))
         unrealized = 0.0
-        if position is not None:
+        if position is not None and position.entry_index <= i:
             unrealized = (
                 (mark - position.entry_price) * position.qty
                 if position.side == "long"
@@ -197,7 +201,11 @@ def run_panel_backtest(
                 "timestamp": base.index[i].isoformat(),
                 "equity": round(equity + unrealized, 2),
                 "drawdown": round((equity + unrealized) / peak_equity - 1.0, 6),
-                "position": 0 if position is None else (1 if position.side == "long" else -1),
+                "position": (
+                    0
+                    if position is None or position.entry_index > i
+                    else (1 if position.side == "long" else -1)
+                ),
             }
         )
 
@@ -207,7 +215,30 @@ def run_panel_backtest(
         name="equity",
     )
     trade_frame = pd.DataFrame(trades)
-    metrics, unavailable = performance_metrics(curve_series, trade_frame)
+    # 期末仍未平仓的持仓要如实上报（此前固定传 0，导致“有浮盈却无持仓”）；最后一根
+    # K 线才发出、尚未到成交 bar 的意图记为 pending，不计入持仓与浮盈。
+    last_evaluated = len(base) - 2
+    open_position_count = 0
+    unrealized_pnl = 0.0
+    pending_intent_count = 0
+    if position is not None:
+        if position.entry_index <= last_evaluated:
+            open_position_count = 1
+            mark = float(base.iloc[last_evaluated]["close"])
+            unrealized_pnl = (
+                (mark - position.entry_price) * position.qty
+                if position.side == "long"
+                else (position.entry_price - mark) * position.qty
+            )
+        else:
+            pending_intent_count = 1
+    metrics, unavailable = performance_metrics(
+        curve_series,
+        trade_frame,
+        open_position_count=open_position_count,
+        unrealized_pnl=unrealized_pnl,
+        pending_intent_count=pending_intent_count,
+    )
     return {
         "schema": "panel_backtest/v1",
         "symbol": symbol,
@@ -297,8 +328,9 @@ def summarize_artifacts(paths: Any) -> dict[str, Any]:
     return {
         "schema": "panel_backtest_summary/v1",
         "runs": len(rows),
-        "median_sharpe": sorted(sharpes)[len(sharpes) // 2] if sharpes else None,
-        "median_total_return": sorted(returns)[len(returns) // 2] if returns else None,
+        # 偶数个标的时取上中位会把中位数系统性抬高（6 个标的实测 0.6289 vs 0.5919）。
+        "median_sharpe": statistics.median(sharpes) if sharpes else None,
+        "median_total_return": statistics.median(returns) if returns else None,
         "rows": rows,
         "note": "研究口径：下一根开盘成交、按 2N 风险定量，不含队列/部分成交/真实冲击成本",
     }
