@@ -16,7 +16,14 @@ def migrate_legacy_csv(source_dir: str | Path, root: str | Path = "data") -> dic
     """Import legacy processed CSV files without claiming unavailable raw lineage."""
     source = Path(source_dir)
     lake = open_data_lake(root)
-    candidates = sorted((source / "cleaned").rglob("*.csv")) if (source / "cleaned").exists() else sorted(source.rglob("*.csv"))
+    # 新布局：优先迁移 lake 唯一数据集（每个品种/周期仅 1 份），无 catalog 时回退旧 cleaned 扫描
+    from .资产定位_v1 import ProcessedDataLocator
+
+    locator = ProcessedDataLocator(source)
+    if locator.has_catalog():
+        candidates = locator.dataset_files()
+    else:
+        candidates = sorted((source / "cleaned").rglob("*.csv")) if (source / "cleaned").exists() else sorted(source.rglob("*.csv"))
     selected: dict[tuple[str, str], tuple[Path, pd.DataFrame]] = {}
     for path in candidates:
         frame = pd.read_csv(path)

@@ -13,6 +13,8 @@
 
 `src/` 的 CLI 与 `scripts/` 按显式路径读取；测试读取固定配置做契约校验。
 `contracts/` 是给人读的规范，当前无运行时读取方（由 `tests/test_architecture_boundaries.py` 锁定）。
+`数据去重与重叠治理_v1.yaml` 是 processed_data 去重/去重叠/窗口/source_priority 与报告路径的参数配置，
+由 `scripts/数据去重治理_v1.py` 读取。
 
 ## 什么可以删
 

@@ -7,10 +7,10 @@ from dataclasses import replace
 
 
 _DEFAULT_DATASET_DIRS_HINT = (
-    "defaults to the eight built-in dataset directories: "
-    "data_2010_xau_btc, data_2015_xau_btc, data_2020_xau_btc, data_2022_xau_btc, "
-    "data_xau_earliest, data_external_xau_btc, data_external_xau_btc_xag_eth, "
-    "data_external_equities"
+    "defaults to the canonical dataset directories: "
+    "data_2010_xau_btc (MT5 H4, bars actually start 2018-02-09), "
+    "data_external_xau_btc_xag_eth, data_external_equities. "
+    "Shorter MT5 windows and data_external_xau_btc are archived subsets, not defaults."
 )
 
 

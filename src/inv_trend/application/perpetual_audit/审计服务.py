@@ -125,7 +125,12 @@ def run_audit(root, *, data_root=None, output=None, download=False, max_pages=No
     spot = _spot_evidence(root)
     daily_spot = {}
     for symbol in ('BTC', 'ETH'):
-        path = root / f'processed_data/cleaned/metal_tech_core/{symbol.lower()}usdt_binance_d1_cleaned.csv'
+        # 优先通过统一资产定位器读取 lake 唯一数据集，缺失时回退旧 cleaned 路径
+        from inv_trend.data.资产定位_v1 import ProcessedDataLocator
+        locator = ProcessedDataLocator(root / 'processed_data')
+        path = locator.dataset_path(f'{symbol.lower()}usdt_binance', 'D1') if locator.has_catalog() else None
+        if path is None:
+            path = root / f'processed_data/cleaned/metal_tech_core/{symbol.lower()}usdt_binance_d1_cleaned.csv'
         if path.exists():
             frame = pd.read_csv(path)
             daily_spot[symbol] = frame.set_index(pd.to_datetime(frame.date, utc=True))

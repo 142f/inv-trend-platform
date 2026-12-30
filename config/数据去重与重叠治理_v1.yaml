@@ -1,0 +1,86 @@
+# processed_data 去重与去重叠治理参数（v1）
+# 用法：python scripts/数据去重治理_v1.py --config config/数据去重与重叠治理_v1.yaml <scan|plan|apply|verify|resolve|restore|report>
+# 原则：业务文件不删除、不移动；硬链接合并不改变任何路径与字节内容；能从权威文件按参数重建的窗口/派生包只登记视图，不再复制。
+schema_version: 1
+
+# 数据根目录（相对仓库根）
+root: processed_data
+
+scan:
+  # 参与内容去重与重叠分析的数据阶段
+  stages: [cleaned, backtest_ready]
+  include_ext: [".csv"]
+  # 只登记、不参与数据去重的目录（缓存、日志、清单等）
+  # lake/packages/catalog 为新重构布局（与旧 cleaned 共享 inode，不重复计入）；_archive_* 为归档副本
+  exclude_dirs: [logs, metadata, raw_index, us_trend_alerts, lake, packages, catalog, _archive_mt5_duplicates, _archive_external_subset]
+  hash_algorithm: sha256
+
+dedupe:
+  enabled: true
+  # report：只出计划；hardlink：把内容完全相同的副本合并为同一 inode（可逆）；restore：从台账还原独立副本
+  mode: hardlink
+  min_bytes: 1
+  # 允许跨阶段（cleaned ↔ backtest_ready）合并完全相同内容
+  cross_stage: true
+  # 权威路径前缀优先级：越靠前越权威，同组内容以最靠前的路径为规范文件
+  canonical_preference:
+    - "cleaned/data_external_equities/"
+    - "cleaned/data_external_xau_btc_xag_eth/"
+    - "cleaned/data_2010_xau_btc/"
+    - "cleaned/data_xau_earliest/"
+    - "cleaned/data_external_xau_btc/"
+    - "cleaned/metal_tech_core/"
+  stage_priority: [cleaned, backtest_ready]
+  # 硬链接台账与内容基线快照（写入 processed_data/metadata）
+  ledger: processed_data/metadata/去重硬链接台账_v1.json
+  snapshot: processed_data/metadata/去重治理快照_v1.json
+
+overlap:
+  # 判定窗口包含/拼接一致性时比较的数值列
+  value_columns: [open, high, low, close, volume, spread]
+  # 低周期聚合为高周期的派生配方（用于识别「同一 H4 重采样出的 D1」）
+  resample:
+    enabled: true
+    source_timeframe: H4
+    target_timeframe: D1
+    day_floor: UTC
+    agg: {open: first, high: max, low: min, close: last, volume: sum, spread: mean}
+    round_digits: 6
+  # 窗口参数：已有嵌套包各有起止窗口，可用一个规范文件 + 参数重建，无需再存副本
+  windows:
+    default: widest
+    presets:
+      full: {start: null, end: null}
+      since_2018: {start: "2018-01-01", end: null}
+      since_2020: {start: "2020-01-01", end: null}
+      since_2022: {start: "2022-01-01", end: null}
+    dataset_windows:
+      data_2010_xau_btc: {start: null, end: null, symbols: [BTCUSDc, XAUUSDc]}
+      data_2015_xau_btc: {start: "2015-01-01", end: null, symbols: [], note: "空目录，无数据文件"}
+      data_2020_xau_btc: {start: "2020-01-01", end: null, symbols: [BTCUSDc, XAUUSDc]}
+      data_2022_xau_btc: {start: "2022-01-01", end: null, symbols: [BTCUSDc, XAUUSDc]}
+      data_xau_earliest: {start: "2018-06-28", end: null, symbols: [XAUUSDc]}
+      data_external_xau_btc: {start: null, end: null, symbols: [BTCUSDT_BINANCE, XAUUSD_DUKAS]}
+      data_external_xau_btc_xag_eth: {start: null, end: null, symbols: [BTCUSDT_BINANCE, ETHUSDT_BINANCE, XAGUSD_DUKAS, XAUUSD_DUKAS]}
+      data_external_equities:
+        start: null
+        end: null
+        symbols: [AAPL, AMD, AMZN, AVGO, GOOGL, META, MSFT, MU, NFLX, NVDA, ORCL, PLTR, QQQ, SNDK, SPY, TSLA, TSM, XLY]
+      metal_tech_core:
+        start: null
+        end: null
+        timeframe: D1
+        symbols: [AMD, AMZN, AVGO, MSFT, NVDA, ORCL, QQQ, TSM, XAGUSD_DUKAS, XAUUSD_DUKAS]
+  # resolve 参数：同 symbol 多来源时的来源优先级（未列出的走 default）
+  source_priority:
+    default: [mt5, external, nasdaq]
+    by_symbol:
+      XAUUSD: [external]
+      XAUUSD_DUKAS: [external]
+      XAUUSDc: [mt5]
+      BTCUSDc: [mt5]
+  view_manifest: processed_data/metadata/数据资产视图清单_v1.json
+
+report:
+  metrics_json: deliverables/processed_data_资产治理_20261231/去重指标.json
+  html: deliverables/processed_data_资产治理_20261231/去重报告.html

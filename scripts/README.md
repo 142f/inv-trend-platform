@@ -1,7 +1,9 @@
 # scripts
 
 可重复运行的运维、核验、性能与研究入口。所有脚本默认只读或写入显式 `--output`，
-不写入 `data/`、`processed_data/` 业务文件。
+不写入 `data/` 业务文件。`数据去重治理_v1.py` 与 `数据目录重构_v1.py` 例外：它们按
+`config/数据去重与重叠治理_v1.yaml` 在 `processed_data/` 下写入治理台账、`lake/`、
+`packages/`、`catalog/`（不删除、不移动、不改写旧业务文件内容），并支持 `verify` 与回滚。
 
 ## 谁写入
 

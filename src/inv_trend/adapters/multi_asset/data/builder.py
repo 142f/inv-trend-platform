@@ -17,11 +17,6 @@ from .validator import validate_alignment, validate_ohlcv_frame
 
 DEFAULT_DATASET_DIRS = [
     "data_2010_xau_btc",
-    "data_2015_xau_btc",
-    "data_2020_xau_btc",
-    "data_2022_xau_btc",
-    "data_xau_earliest",
-    "data_external_xau_btc",
     "data_external_xau_btc_xag_eth",
     "data_external_equities",
 ]

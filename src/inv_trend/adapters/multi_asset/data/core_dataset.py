@@ -230,27 +230,46 @@ def prepare_metal_tech_core_dataset(
 
 def _discover_cleaned_sources(processed_root: Path) -> list[SourceRecord]:
     records: list[SourceRecord] = []
-    for path in sorted((processed_root / "cleaned").rglob("*.csv")):
-        if path.parent.name == CORE_DATASET_NAME:
-            continue
-        if "_cleaned" not in path.stem:
-            continue
-        sample = pd.read_csv(path, nrows=1)
-        if sample.empty or "symbol" not in sample.columns:
-            continue
-        dataset = path.parent.name
-        symbol = str(sample["symbol"].iloc[0])
-        timeframe = str(sample["timeframe"].iloc[0]).upper() if "timeframe" in sample.columns else ""
-        source = str(sample["source"].iloc[0]) if "source" in sample.columns else _infer_source_from_path(path)
-        records.append(
-            SourceRecord(
-                dataset=dataset,
-                source=source,
-                timeframe=timeframe,
-                symbol=symbol,
-                path=path,
+    # 新布局：优先通过统一资产定位器从 lake 唯一数据集读取（无 catalog 时回退旧 cleaned 扫描）
+    from inv_trend.data.资产定位_v1 import ProcessedDataLocator
+
+    locator = ProcessedDataLocator(processed_root)
+    if locator.has_catalog():
+        for item in locator.cleaned_sources():
+            path = Path(item["path"])
+            if not path.is_file():
+                continue
+            records.append(
+                SourceRecord(
+                    dataset=item["dataset"],
+                    source=item["source"],
+                    timeframe=str(item["timeframe"]).upper(),
+                    symbol=item["symbol"],
+                    path=path,
+                )
             )
-        )
+    else:
+        for path in sorted((processed_root / "cleaned").rglob("*.csv")):
+            if path.parent.name == CORE_DATASET_NAME:
+                continue
+            if "_cleaned" not in path.stem:
+                continue
+            sample = pd.read_csv(path, nrows=1)
+            if sample.empty or "symbol" not in sample.columns:
+                continue
+            dataset = path.parent.name
+            symbol = str(sample["symbol"].iloc[0])
+            timeframe = str(sample["timeframe"].iloc[0]).upper() if "timeframe" in sample.columns else ""
+            source = str(sample["source"].iloc[0]) if "source" in sample.columns else _infer_source_from_path(path)
+            records.append(
+                SourceRecord(
+                    dataset=dataset,
+                    source=source,
+                    timeframe=timeframe,
+                    symbol=symbol,
+                    path=path,
+                )
+            )
     deduped: dict[str, SourceRecord] = {}
     for record in records:
         existing = deduped.get(record.symbol)
