@@ -1,0 +1,162 @@
+/* 工作台面板样式（原生数据面板）：由面板实现方维护，内核不依赖这里的选择器。 */
+.cp-panel-table { width: 100%; }
+.cp-panel-table th, .cp-panel-table td { white-space: nowrap; }
+.cp-panel-note { font-size: var(--fs-xs); color: var(--fg-muted); }
+.cp-quote-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+.cp-quote-head__price { font-size: var(--fs-xxl); font-weight: 700; }
+.cp-quote-head__delta { font-size: var(--fs-md); }
+.cp-chip-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.cp-chip { border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: var(--fs-xs); color: var(--fg-muted); }
+.cp-kline-host { width: 100%; height: 260px; }
+.cp-kline-toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
+.cp-ops-list { display: flex; flex-direction: column; gap: 4px; }
+.cp-ops-row { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); }
+.cp-events-table td.is-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ============================================================
+   原生数据面板（native）样式：仅 cp- 前缀；颜色全部走 tokens.css。
+   面板外壳滚动由内核 .cp-panel__body 负责，这里只约束内部排版。
+   ============================================================ */
+
+.cp-native { min-height: 0; }
+
+/* ---------- 通用：不可用 / 命令提示 / 警告 / 小标题 ---------- */
+.cp-unavailable {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-md);
+  background: var(--bg-raised); padding: var(--sp-3);
+}
+.cp-unavailable__title { font-size: var(--fs-sm); font-weight: 600; color: var(--text-primary); }
+.cp-unavailable__reason { margin: 0; font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-normal); }
+.cp-command-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+.cp-command-hint__label { color: var(--text-muted); }
+.cp-command {
+  font-family: var(--font-mono); font-size: var(--fs-xs);
+  background: var(--bg-canvas); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 2px 6px; color: var(--accent);
+  white-space: nowrap;
+}
+.cp-warn {
+  border: 1px solid var(--warn); background: var(--warn-soft); color: var(--text-secondary);
+  border-radius: var(--radius-sm); padding: 6px 10px; font-size: var(--fs-xs); line-height: var(--lh-normal);
+}
+.cp-sub { font-size: var(--fs-xs); color: var(--text-muted); }
+.cp-chip--warn { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
+.cp-pill--danger { color: var(--up); border-color: var(--up); background: var(--up-soft); }
+
+/* ---------- 指数卡片 ---------- */
+.cp-index-grid {
+  display: grid; gap: var(--sp-2);
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+}
+.cp-index-card {
+  text-align: left; width: 100%; cursor: pointer;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--bg-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: var(--sp-2);
+  color: var(--text-primary); font: inherit;
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+.cp-index-card:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+.cp-index-card__name { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-1); min-width: 0; }
+.cp-index-card__title { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-index-card__market { font-size: var(--fs-xs); color: var(--text-muted); flex: 0 0 auto; }
+.cp-index-card__price { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-index-card__delta { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.cp-index-card__meta { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; font-size: var(--fs-xs); color: var(--text-muted); }
+.cp-index-card__turnover--na { color: var(--text-muted); }
+
+/* ---------- 涨跌家数 ---------- */
+.cp-breadth { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-breadth__note { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); line-height: var(--lh-normal); }
+
+/* ---------- 行情表 / 截断提示 ---------- */
+.cp-quotes { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.cp-truncated { margin: 0; font-size: var(--fs-xs); color: var(--warn); }
+.cp-quotes .table-wrap, .cp-watchlist .cp-table-wrap, .cp-ledger .cp-table-wrap,
+.cp-risk .cp-table-wrap, .cp-events .cp-table-wrap { max-height: none; }
+
+/* ---------- 自选 ---------- */
+.cp-watchlist { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-watch-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cp-watch-name .cp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-watch-missing { color: var(--warn); font-size: var(--fs-xs); }
+.cp-watch-ok { color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* ---------- 搜索 ---------- */
+.cp-search { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-search .search-wrap { width: 100%; }
+.cp-search-hint { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); line-height: var(--lh-normal); }
+.cp-search-count, .cp-search-empty { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+.cp-search-feedback { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-search-feedback .cp-unavailable { padding: var(--sp-2); }
+
+/* ---------- 个股详情 ---------- */
+.cp-detail { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-quote-head {
+  background: var(--bg-raised); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: var(--sp-2) var(--sp-3);
+}
+.cp-quote-head__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
+.cp-quote-head__meta { width: 100%; font-size: var(--fs-xs); color: var(--text-muted); }
+.cp-detail .stat-grid { gap: var(--sp-2); }
+
+/* ---------- K 线 ---------- */
+.cp-kline { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.cp-kline-toolbar { margin-bottom: 0; }
+.cp-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px; }
+.cp-seg__btn {
+  font: inherit; font-size: var(--fs-xs); color: var(--text-secondary);
+  background: transparent; border: 0; border-radius: var(--radius-sm);
+  padding: 3px 8px; cursor: pointer;
+}
+.cp-seg__btn[aria-pressed="true"] { background: var(--accent-solid); color: var(--accent-contrast); }
+.cp-kline-summary { font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cp-kline-host {
+  flex: 1 1 auto; min-height: 200px; height: 240px; width: 100%;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-canvas);
+}
+.cp-kline-fallback {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; min-height: 160px; padding: var(--sp-3);
+  font-size: var(--fs-sm); color: var(--warn); text-align: center;
+}
+
+/* ---------- 指标通过率 ---------- */
+.cp-indicators { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-ind-score { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-ind-score__num { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-ind-group { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-ind-group__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.cp-ind-group__title { font-size: var(--fs-sm); font-weight: 600; color: var(--text-primary); }
+.cp-ind-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+
+/* ---------- 决策 / 基本面 ---------- */
+.cp-decision, .cp-fundamentals { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* ---------- 持仓台账 ---------- */
+.cp-ledger { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* ---------- 组合风险 ---------- */
+.cp-risk { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-risk-clusters { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-cluster { display: flex; flex-direction: column; gap: 2px; }
+.cp-cluster__head { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-secondary); }
+.cp-cluster__track { height: 6px; border-radius: var(--radius-pill); background: var(--bg-canvas); overflow: hidden; }
+.cp-cluster__fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+.cp-drawdown { display: flex; flex-direction: column; gap: var(--sp-1); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--sp-2); background: var(--bg-raised); }
+.cp-drawdown--na { border-style: dashed; }
+.cp-drawdown__grid { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cp-risk-warnings { display: flex; flex-direction: column; gap: var(--sp-1); }
+
+/* ---------- 运维 ---------- */
+.cp-health { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-health__head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.cp-health__reason { font-size: var(--fs-xs); color: var(--warn); }
+.cp-events { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* ---------- 窄面板：指标条与表格更紧凑 ---------- */
+@media (max-width: 640px) {
+  .cp-index-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .cp-kline-host { height: 200px; }
+}

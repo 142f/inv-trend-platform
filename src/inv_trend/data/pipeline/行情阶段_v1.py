@@ -451,6 +451,7 @@ class BarsCore:
             inherited_research_only=inherited_research_only,
             config_hash=config_hash,
             metadata_hash=metadata_hash,
+            existing_curated=existing_curated if status == "REVIEW_REQUIRED" else None,
         )
 
     # --- 阶段 3：结构化保存（只写不算） -------------------------------------
@@ -552,7 +553,11 @@ class BarsCore:
             # Read the published base once: each call re-reads the Parquet file,
             # re-hashes it and globs the curated tree.
             candidate_dir = Path("reviews") / f"candidate={request_id}"
-            base_frame = self._existing_curated(instrument, timeframe)
+            base_frame = (
+                transformed.existing_curated
+                if transformed.existing_curated is not None
+                else self._existing_curated(instrument, timeframe)
+            )
             if not base_frame.empty:
                 self.lake.write_frame(base_frame, candidate_dir / "base.parquet")
             if not rejected_incoming.empty:
@@ -847,6 +852,7 @@ class BarsCore:
         if end is not None:
             frame = frame.loc[frame["timestamp"] <= pd.Timestamp(_aware_utc(end))]
         if adjusted and instrument.asset_class == "equity" and "adjusted_close" in frame:
+            frame = frame.copy()
             factor = frame["adjusted_close"] / frame["close"]
             for column in ("open", "high", "low", "close"):
                 frame[f"unadjusted_{column}"] = frame[column]

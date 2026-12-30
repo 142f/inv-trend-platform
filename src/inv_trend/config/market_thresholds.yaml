@@ -13,3 +13,54 @@ market_panel:
   regime_confirm_bars: 3
   regime_adx_strong_offset: 10.0   # ADX 强趋势 = adx_threshold + 该偏移
   efficiency_window: 20            # 效率系数回看窗口
+
+# 上证月线 250 均线：重要反转依据。不进个股评分，不改 market_panel。
+# 口径是 250 个月收盘的简单平均，不是 250 个交易日均线。
+# 成立：月线收到该线附近，且月收盘不破。作废：月收盘跌破。
+# 锚点只核对 2026-12-24 的线，不是永久价位。当日价格未到线，条件未触发。
+index_reversal:
+  symbol: SH000001
+  name: 上证指数
+  timeframe: monthly
+  price: month_end_close
+  method: sma
+  period: 250
+  role: important_reversal_basis
+  hold_rule: monthly_close_at_or_above
+  invalidation: monthly_close_below
+  not_daily_session_ma: true
+  anchor_date: "2026-12-24"
+  anchor_close: 3583.724
+  anchor_value: 3019.463
+  currently_triggered: false
+
+# 全市场市盈率参考点。两套口径分开，不互相借用历史分位，不进个股评分。
+# 分位算法与 core.math_utils.rolling_percentile 相同：当前值计入，中位秩。
+# 仓库没有同口径历史序列，percentile 保持空，不得填另一套市盈率的分位。
+valuation_references:
+  percentile_method: trailing_midrank_current_included
+  series:
+    - id: sse_prior_year_ex_loss
+      definition: 以上年年报利润为基准，剔除亏损公司
+      source: 上交所周报
+      as_of: "2026-12-25"
+      percentile_status: missing
+      percentile_window: null
+      readings:
+        - name: 上证综指
+          pe: 15.8
+        - name: 上证180
+          pe: 12.6
+        - name: 科创50
+          pe: 147.0
+    - id: wind_pe_ttm
+      definition: 滚动市盈率
+      source: 万得，中国证券报2026-12-25
+      as_of: "2026-12-24"
+      percentile_status: missing
+      percentile_window: null
+      readings:
+        - name: 万得全A
+          pe: 19.45
+        - name: 沪深300
+          pe: 13.10

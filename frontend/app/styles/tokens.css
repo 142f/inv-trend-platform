@@ -26,7 +26,9 @@
   --up-soft: rgba(240,98,106,.14); --down-soft: rgba(31,176,96,.14); --flat-soft: rgba(139,152,169,.14);
   --warn-soft: rgba(245,165,36,.14); --accent-soft: rgba(110,160,255,.18);
   --shadow-card: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.24);
+  --shadow-card-hover: 0 2px 6px rgba(0,0,0,.48), 0 12px 28px rgba(0,0,0,.32);
   --shadow-overlay: 0 12px 40px rgba(0,0,0,.5);
+  --focus-ring: 0 0 0 3px rgba(110,160,255,.26);
   --chart-grid: rgba(128,140,160,.18); --chart-axis: #8f9db3; --chart-text: #9aa8bd; --chart-boll: #8b98a9;
   --chart-gap: rgba(245,165,36,.16); --tooltip-bg: rgba(18,23,34,.94); --tooltip-text: #e8eef7;
 }
@@ -39,7 +41,9 @@
   --up-soft: rgba(198,47,53,.10); --down-soft: rgba(11,122,59,.10); --flat-soft: rgba(95,107,122,.12);
   --warn-soft: rgba(154,91,0,.10); --accent-soft: rgba(31,95,224,.12);
   --shadow-card: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.08);
+  --shadow-card-hover: 0 2px 6px rgba(16,24,40,.08), 0 12px 28px rgba(16,24,40,.12);
   --shadow-overlay: 0 12px 40px rgba(16,24,40,.16);
+  --focus-ring: 0 0 0 3px rgba(31,95,224,.22);
   --chart-grid: rgba(15,23,42,.10); --chart-axis: #5f6b7a; --chart-text: #4a5867; --chart-boll: #5f6b7a;
   --chart-gap: rgba(154,91,0,.14); --tooltip-bg: rgba(255,255,255,.96); --tooltip-text: #0f172a;
 }

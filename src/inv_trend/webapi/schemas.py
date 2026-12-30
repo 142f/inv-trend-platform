@@ -36,6 +36,10 @@ class QuoteListResponse(BaseModel):
     total: int = 0
     rows: list[QuoteRow] = Field(default_factory=list)
     indices: list[QuoteRow] = Field(default_factory=list)
+    matched_total: int = 0
+    returned: int = 0
+    limit: int | None = None
+    truncated: bool = False
 
 
 class StatItem(BaseModel):
@@ -46,6 +50,7 @@ class StatItem(BaseModel):
 
 class QuoteDetailResponse(BaseModel):
     quote: QuoteRow
+    kind: Literal["index", "constituent"] | None = None
     stats: list[StatItem] = Field(default_factory=list)
     recent_closes: list[float] = Field(default_factory=list)
     source: str | None = None
@@ -90,6 +95,20 @@ class IndicatorsResponse(BaseModel):
     groups: list[IndicatorGroup] = Field(default_factory=list)
 
 
+class ReferenceReading(BaseModel):
+    """单条参考指标。缺失序列时 ratio 为 null，不补数。"""
+
+    strategy_id: str
+    status: str
+    action: str
+    ratio: float | None = None
+    percentile: float | None = None
+    growth_weight: float | None = None
+    sample_size: int = 0
+    as_of: str | None = None
+    advice: str
+
+
 class SearchResponse(BaseModel):
     query: str
     rows: list[QuoteRow] = Field(default_factory=list)
@@ -98,6 +117,8 @@ class SearchResponse(BaseModel):
 class MarketMeta(BaseModel):
     as_of: str | None = None
     expected_trading_day: str | None = None
+    expected_trading_day_live: str | None = None
+    stale_days: int | None = None
     source: str | None = None
     rows: int = 0
     timezone: str | None = None
@@ -109,6 +130,7 @@ class MetaResponse(BaseModel):
     schema_version: int = 1
     as_of: str | None = None
     generated_at: str | None = None
+    checked_at: str | None = None
     markets: dict[str, MarketMeta] = Field(default_factory=dict)
     sources: list[dict] = Field(default_factory=list)
     universe_count: int = 0

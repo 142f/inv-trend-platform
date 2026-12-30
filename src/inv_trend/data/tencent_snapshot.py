@@ -28,7 +28,13 @@ def _to_code(market: str, symbol: str) -> str:
     """Map an exchange symbol to the Tencent code used by both endpoints."""
 
     text = str(symbol).strip().upper()
+    if text.startswith("SH") and text[2:].isdigit():
+        return "sh" + text[2:]
+    if text.startswith("SZ") and text[2:].isdigit():
+        return "sz" + text[2:]
     if market.upper() == "HK":
+        if text == "HSI":
+            return "hkHSI"
         return "hk" + text.zfill(5)
     if text.startswith(("6", "9")):
         return "sh" + text

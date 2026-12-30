@@ -6,7 +6,7 @@
 
 子命令与原控制台脚本一一对应，参数原样透传；旧脚本名全部保留以兼容既有任务计划：
     data / detect / alert / daily / backtest / market-data /
-    storage / research / monitor / pages / doctor / version
+    storage / research / monitor / pages / positions / ops / doctor / version
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "research": ("inv_trend.cli.分阶段研究_v1", "七阶段因果研究（study / stage / verify / report）"),
     "monitor": ("inv_trend.cli.监控运行", "监控扫描、监督、回放与只读看板"),
     "pages": ("inv_trend.cli.静态展示", "固定展示页面列表、导出与只读预览"),
+    "positions": ("inv_trend.cli.positions", "持仓台账：list / open / fill / close / review / snapshot"),
+    "ops": ("inv_trend.cli.ops", "调度与告警：run-once / health / events --write"),
     "doctor": ("inv_trend.cli.doctor", "环境自检：Python、依赖与常用目录"),
     "version": ("", "显示版本号"),
 }

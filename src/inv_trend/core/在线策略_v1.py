@@ -4,9 +4,12 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import asdict, dataclass
 import math
-from statistics import mean, pstdev
+from statistics import mean, stdev
 
 from .阶段协议_v1 import Bar, FeatureFrame, Signal, digest
+
+REVERSION_EXIT_Z = 0.2
+VOLATILITY_FLOOR = 0.05
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,8 +33,8 @@ class Candidate:
                 raise ValueError(f"invalid {name}")
         if not 0 < self.max_weight <= 1 or not 0 < self.target_volatility <= 1:
             raise ValueError("weight/volatility must lie in (0,1]")
-        if self.family == "reversion" and self.threshold <= 0.2:
-            raise ValueError("reversion entry must exceed fixed exit threshold 0.2")
+        if self.family == "reversion" and self.threshold <= REVERSION_EXIT_Z:
+            raise ValueError(f"reversion entry must exceed fixed exit threshold {REVERSION_EXIT_Z}")
 
     @property
     def id(self) -> str:
@@ -57,7 +60,7 @@ class OnlineFeatures:
             history = list(self.bars)
             recent = history[-c.lookback:]
             closes = [x.close for x in recent]
-            sigma = pstdev(closes)
+            sigma = stdev(closes) if len(closes) > 1 else 0.0
             r = [math.log(b.close / a.close) for a, b in zip(history[-21:-1], history[-20:])]
             # Include today's completed return for sizing at today's CLOSE (never at today's open).
             r = (r + [math.log(bar.close / history[-1].close)])[-20:]
@@ -67,7 +70,7 @@ class OnlineFeatures:
                           exit_high=max(x.high for x in history[-c.exit_lookback:]),
                           exit_low=min(x.low for x in history[-c.exit_lookback:]),
                           zscore=(bar.close - mean(closes)) / sigma if sigma > 1e-12 else 0.0,
-                          volatility=pstdev(r) * math.sqrt(252))
+                          volatility=(stdev(r) if len(r) > 1 else 0.0) * math.sqrt(252))
         self.bars.append(bar)
         self.previous_time = bar.available_at
         # This small digest records feature state, not any future sequence.
@@ -114,8 +117,13 @@ class OnlineStrategy:
             evidence.append("WARMUP: no tradable signal")
         elif c.family == "momentum":
             m = features.value("momentum")
-            d = 1 if m > c.threshold else -1 if m < -c.threshold else 0
-            evidence.append(f"trailing_return={m:.10g}; threshold={c.threshold}")
+            if m > c.threshold:
+                d = 1
+            elif m < -c.threshold:
+                d = -1
+            elif c.threshold == 0.0 or (d == 1 and m <= 0.0) or (d == -1 and m >= 0.0):
+                d = 0
+            evidence.append(f"trailing_return={m:.10g}; threshold={c.threshold}; exit_hysteresis=0.0")
         elif c.family == "breakout":
             p = features.bar.close
             if p > features.value("channel_high"):
@@ -132,12 +140,12 @@ class OnlineStrategy:
                 d = 1
             elif z >= c.threshold:
                 d = -1
-            elif (d == 1 and z >= -0.2) or (d == -1 and z <= 0.2):
+            elif (d == 1 and z >= -REVERSION_EXIT_Z) or (d == -1 and z <= REVERSION_EXIT_Z):
                 d = 0
-            evidence.append(f"prior-window z={z:.10g}; entry={c.threshold}; exit=0.2")
+            evidence.append(f"prior-window z={z:.10g}; entry={c.threshold}; exit={REVERSION_EXIT_Z}")
         self.direction = d
         vol = features.value("volatility")
-        risk_weight = min(c.max_weight, c.target_volatility / max(vol or 0.0, 0.01))
+        risk_weight = min(c.max_weight, c.target_volatility / max(vol or 0.0, VOLATILITY_FLOOR))
         if c.family == "buy_hold":
             risk_weight = c.max_weight
         return Signal(features, d, d * risk_weight, self.candidate_id, tuple(evidence))

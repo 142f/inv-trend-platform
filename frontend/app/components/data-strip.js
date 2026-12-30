@@ -27,7 +27,7 @@ export function renderDataStrip(meta, { source = null, adjust = null, asOf = nul
     asOf ? h("span", { class: "data-strip__item", text: `截止 ${asOf}` }) : null,
     ...extra,
     h("span", { class: "data-strip__item", title: formatDateTime(meta.generated_at), text: `快照 ${formatRelativeTime(meta.generated_at)}` }),
-    h("span", { class: "data-strip__item", text: `标的 ${meta.universe_count ?? NULL_TEXT}` }),
+    h("span", { class: "data-strip__item", title: "universe 计数包含指数；行情表的「共 N 条」只统计个股", text: `标的 ${meta.universe_count ?? NULL_TEXT}（含指数）` }),
   ].filter(Boolean);
   const more = (meta.sources?.length || meta.notes?.length)
     ? h("details", { class: "data-strip__more" },

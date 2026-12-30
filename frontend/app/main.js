@@ -8,11 +8,9 @@ import { applyTheme, readTheme, renderHeader } from "./components/app-header.js"
 import { renderHelpDialog } from "./components/help-dialog.js";
 import { installShortcuts } from "./components/shortcuts.js";
 import { loadWatchlist } from "./core/watchlist-actions.js";
-import { renderOverview } from "./pages/overview.js";
-import { renderDetail } from "./pages/detail.js";
-import { renderKline } from "./pages/kline.js";
-import { renderWatchlist } from "./pages/watchlist.js";
-import { renderSearch } from "./pages/search.js";
+import { renderMarketHub } from "./pages/market-hub.js";
+import { renderStockHub } from "./pages/stock-hub.js";
+import { renderCockpit } from "./cockpit/cockpit.js";
 
 const root = document.getElementById("app");
 const live = document.getElementById("live");
@@ -49,9 +47,13 @@ function mountShell() {
     onSelect: (row) => navigate(`#/stock/${row.market}/${encodeURIComponent(row.symbol)}`),
     onToggleTheme: () => {
       state.theme = applyTheme(state.theme === "dark" ? "light" : "dark", storage);
-      mountShell();
-      // 外壳重建后视图为空：按当前路由重新渲染，图表随之换主题
-      router?.resolve();
+      const themeBtn = root.querySelector(".app-header__aside button[title='切换深浅色']");
+      if (themeBtn) {
+        themeBtn.textContent = state.theme === "dark" ? "☾ 深色" : "☀ 浅色";
+        themeBtn.setAttribute("aria-label", state.theme === "dark" ? "切换到浅色模式" : "切换到深色模式");
+      }
+      // 仅 K 线页需要随主题重绘 canvas；其他页面原地切换 CSS 变量，保留搜索输入、焦点与滚动位置
+      if (globalThis.location.hash.startsWith("#/kline/")) router?.resolve();
     },
     onHelp: () => help.open(),
   }));
@@ -60,12 +62,15 @@ function mountShell() {
   return view;
 }
 
+// 5 个旧路由统一收敛到 2 个合并工作台页面，保留旧链接自动兼容。
+// 新增单页工作台 cockpit：把上述能力 + 策略面板收编成一页可拖拽排布的面板。
 const PAGES = {
-  overview: (view, ctx) => renderOverview(view, ctx),
-  detail: (view, ctx) => renderDetail(view, ctx),
-  kline: (view, ctx) => renderKline(view, ctx),
-  watchlist: (view, ctx) => renderWatchlist(view, ctx),
-  search: (view, ctx) => renderSearch(view, ctx),
+  cockpit: (view, ctx) => renderCockpit(view, { ...ctx, getState: () => state }),
+  overview: (view, ctx) => renderMarketHub(view, ctx, { initialTab: ctx.query?.tab }),
+  watchlist: (view, ctx) => renderMarketHub(view, ctx, { initialTab: "watchlist" }),
+  search: (view, ctx) => renderMarketHub(view, ctx, { initialTab: "search" }),
+  detail: (view, ctx) => renderStockHub(view, ctx, { initialTab: ctx.query?.tab }),
+  kline: (view, ctx) => renderStockHub(view, ctx, { initialTab: "kline" }),
 };
 
 async function main() {

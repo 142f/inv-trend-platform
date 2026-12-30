@@ -15,6 +15,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from inv_trend.core.成本口径_v1 import (
+    CostModel,
+    fees,
+    fill_price,
+    load_cost_model,
+    with_overrides,
+)
+
 
 @dataclass(frozen=True)
 class PaperOrder:
@@ -41,15 +49,27 @@ class PaperRouter:
         self,
         store_path: str | Path,
         *,
-        slippage_bps: float = 5.0,
-        commission_bps: float = 10.0,
+        slippage_bps: float | None = None,
+        commission_bps: float | None = None,
         allow_trading: bool = False,
+        cost_model: CostModel | None = None,
     ) -> None:
-        if slippage_bps < 0 or commission_bps < 0:
+        # 默认参数来自 config/成本口径_v1.json（单一真源）；显式传入的
+        # slippage_bps / commission_bps 仅覆盖对应字段，印花税/最低佣金
+        # 仍来自同一模型。传 None 表示使用配置值，禁止再写死 5/10。
+        base_model = cost_model or load_cost_model()
+        model = with_overrides(
+            base_model,
+            slippage_bps=slippage_bps,
+            commission_bps=commission_bps,
+        )
+        if model.slippage_bps < 0 or model.commission_bps < 0:
             raise ValueError("costs cannot be negative")
         self.store_path = Path(store_path)
-        self.slippage_bps = float(slippage_bps)
-        self.commission_bps = float(commission_bps)
+        self._cost_model = model
+        # 保留历史属性名，供既有调用方/测试读取；数值与模型一致。
+        self.slippage_bps = model.slippage_bps
+        self.commission_bps = model.commission_bps
         self.allow_trading = bool(allow_trading)
 
     # -- state ---------------------------------------------------------
@@ -75,7 +95,7 @@ class PaperRouter:
 
     # -- api -----------------------------------------------------------
     def submit(self, order: PaperOrder, price: float) -> dict[str, Any]:
-        """Fill immediately at ``price`` plus slippage and commission."""
+        """Fill immediately: slippage moves the fill price; fees are separate."""
 
         if not self.allow_trading:
             raise PermissionError("paper router disabled: pass allow_trading=True")
@@ -85,10 +105,11 @@ class PaperRouter:
         existing = state["orders"].get(order.client_order_id)
         if existing is not None:
             return {**existing, "duplicate": True}
-        slip = self.slippage_bps / 10_000.0
-        fill_price = price * (1.0 + slip if order.side == "BUY" else 1.0 - slip)
-        notional = abs(fill_price * order.qty)
-        commission = notional * self.commission_bps / 10_000.0
+        # 滑点进成交价（fill_price 已按 4 位小数舍入）；佣金/印花税/
+        # 最低佣金由 fees 按成交名义本金另算，不回写成交价。
+        filled_price = fill_price(order.side, price, self._cost_model)
+        notional = abs(filled_price * order.qty)
+        commission = fees(notional, order.side, self._cost_model)
         signed = order.qty if order.side == "BUY" else -order.qty
         positions = state["positions"]
         positions[order.symbol] = float(positions.get(order.symbol, 0.0)) + signed
@@ -98,7 +119,7 @@ class PaperRouter:
             "side": order.side,
             "qty": order.qty,
             "status": "FILLED",
-            "fill_price": round(fill_price, 6),
+            "fill_price": round(filled_price, 6),
             "commission": round(commission, 6),
             "filled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "duplicate": False,

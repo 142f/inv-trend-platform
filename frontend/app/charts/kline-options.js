@@ -178,6 +178,8 @@ export function buildKlineOption({ bars, indicators = ["MA"], days = null, theme
     tooltip: { show: false },
     axisPointer: { link: [{ xAxisIndex: "all" }], label: { backgroundColor: theme.axis } },
     grid: grids, xAxis: xAxes, yAxis: yAxes, series,
-    dataZoom: [{ type: "inside", xAxisIndex: grids.map((_, index) => index), start: 60, end: 100 }],
+    // 周期切片已经决定了可视窗口，dataZoom 只能作为用户手动缩放手段（start 必须为 0），
+    // 否则「6 月」只显示最后 40% 的 bar，与周期按钮和摘要根数自相矛盾。
+    dataZoom: [{ type: "inside", xAxisIndex: grids.map((_, index) => index), start: 0, end: 100 }],
   };
 }

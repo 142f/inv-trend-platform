@@ -1,0 +1,91 @@
+{
+  "schema": "strategy-registry/v1",
+  "version": "1.0.0",
+  "strategies": [
+    {
+      "id": "trend_decision",
+      "name": "趋势决策",
+      "version": "1.0.0",
+      "timeframe": "D1",
+      "category": "趋势",
+      "description": "复用既有决策卡口径：均线排列、动量、回撤与 ATR 综合判断，输出方向、一句话结论与依据。仅研究展示，不接仓位 sizing。",
+      "engine": "webapi.decision.decision_card",
+      "mode": "server",
+      "requires_symbol": true,
+      "data_deps": ["kline", "quote"],
+      "params": []
+    },
+    {
+      "id": "turtle_breakout",
+      "name": "海龟突破",
+      "version": "1.0.0",
+      "timeframe": "D1",
+      "category": "突破",
+      "description": "因果在线突破策略：只用已完成日线，收盘价突破前 N 日通道上沿做多、跌破下沿做空，反向退出通道平仓；止损参考 2×ATR(14)，目标权重按目标波动率/已实现波动率截断。",
+      "engine": "core.在线策略_v1(breakout) + data.indicators.atr",
+      "mode": "server",
+      "requires_symbol": true,
+      "data_deps": ["kline", "quote"],
+      "params": [
+        {"key": "lookback", "label": "通道周期（日）", "type": "int", "default": 55, "min": 20, "max": 100},
+        {"key": "exit_lookback", "label": "退出通道（日）", "type": "int", "default": 20, "min": 5, "max": 20},
+        {"key": "atr_period", "label": "ATR 周期", "type": "int", "default": 14, "min": 5, "max": 30},
+        {"key": "max_weight", "label": "最大目标权重", "type": "float", "default": 0.95, "min": 0.1, "max": 1.0},
+        {"key": "target_vol", "label": "目标年化波动率", "type": "float", "default": 0.15, "min": 0.01, "max": 0.5}
+      ]
+    },
+    {
+      "id": "ema_trend",
+      "name": "EMA 趋势",
+      "version": "1.0.0",
+      "timeframe": "D1",
+      "category": "趋势",
+      "description": "展示级 EMA 交叉口径：EMA20/EMA60 价差百分比与 EMA20 斜率，按排列与斜率分为多头/空头/纠缠。不是回测级 EMA 生命周期策略，二者不宣称等价。",
+      "engine": "data.indicators.ema_metrics",
+      "mode": "server",
+      "requires_symbol": true,
+      "data_deps": ["kline", "quote"],
+      "params": [
+        {"key": "fast", "label": "快周期", "type": "int", "default": 20, "min": 5, "max": 60},
+        {"key": "slow", "label": "慢周期", "type": "int", "default": 60, "min": 20, "max": 200},
+        {"key": "slope_window", "label": "斜率窗口（日）", "type": "int", "default": 5, "min": 1, "max": 30}
+      ]
+    },
+    {
+      "id": "portfolio_backtest",
+      "name": "组合回放",
+      "version": "1.0.0",
+      "timeframe": "D1",
+      "category": "组合",
+      "description": "对最多若干只标的逐只运行突破候选，按成本口径配置扣除佣金/滑点/印花税，等权合成净值曲线并统计总收益、年化、最大回撤、交易次数与逐笔胜率。缺失或样本不足的标的进入 gaps，不拖垮整体。",
+      "engine": "core.在线策略_v1 + core.成本口径_v1.fees",
+      "mode": "server",
+      "requires_symbol": false,
+      "data_deps": ["kline", "quote", "cost_model"],
+      "params": [
+        {"key": "symbols", "label": "标的列表（market:symbol 逗号分隔；留空取快照前 3 只）", "type": "string", "default": ""},
+        {"key": "min_bars", "label": "最少日线根数", "type": "int", "default": 60, "min": 60, "max": 2000},
+        {"key": "lookback", "label": "通道周期（日）", "type": "int", "default": 55, "min": 20, "max": 100},
+        {"key": "exit_lookback", "label": "退出通道（日）", "type": "int", "default": 20, "min": 5, "max": 20},
+        {"key": "max_weight", "label": "单标的最大权重", "type": "float", "default": 0.95, "min": 0.1, "max": 1.0},
+        {"key": "target_vol", "label": "目标年化波动率", "type": "float", "default": 0.15, "min": 0.01, "max": 0.5}
+      ]
+    },
+    {
+      "id": "example_vol_target",
+      "name": "示例·波动率目标",
+      "version": "1.0.0",
+      "timeframe": "D1",
+      "category": "示例",
+      "description": "前端示例适配器：后端只登记元数据，不提供服务端求值。用于演示 client 模式策略的注册、深链与降级语义；实际计算在前端完成。",
+      "engine": "client:frontend 示例适配器（后端不计算）",
+      "mode": "client",
+      "requires_symbol": true,
+      "data_deps": ["kline", "quote"],
+      "params": [
+        {"key": "target_vol", "label": "目标年化波动率", "type": "float", "default": 0.15, "min": 0.01, "max": 0.5},
+        {"key": "max_weight", "label": "最大权重", "type": "float", "default": 0.95, "min": 0.1, "max": 1.0}
+      ]
+    }
+  ]
+}

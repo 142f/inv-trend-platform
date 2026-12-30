@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 
-GroupId = Literal["trade", "strategy", "overview", "archive"]
+GroupId = Literal["trade", "strategy", "overview", "catalog", "archive"]
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,11 @@ class StaticPage:
 
 
 GROUPS: tuple[PageGroup, ...] = (
+    PageGroup(
+        "catalog",
+        "平台目录",
+        "按系统分层和业务能力查找命令与页面。",
+    ),
     PageGroup(
         "trade",
         "交易台",
@@ -79,6 +84,16 @@ PAGES: tuple[StaticPage, ...] = (
         "archive",
         "维护者",
         "一次性归档",
+    ),
+    StaticPage(
+        "platform-catalog",
+        "平台架构与业务目录",
+        "查看依赖方向、职责边界与业务入口。研究、回测和决策展示均为 RESEARCH_ONLY。",
+        "平台架构与业务目录_v1.html",
+        "asset",
+        "catalog",
+        "维护者",
+        "随代码维护",
     ),
     StaticPage(
         "us-top100",

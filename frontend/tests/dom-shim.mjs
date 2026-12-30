@@ -38,6 +38,22 @@ class FakeNode {
   appendChild(node) { this._adopt(node); return node; }
   replaceChildren(...nodes) { this.children = []; this._text = ""; for (const node of nodes) this._adopt(node); }
   removeChild(node) { this.children = this.children.filter((child) => child !== node); if (node) node.parentNode = null; return node; }
+  /** 浏览器 Element.replaceWith：页面用它把异步占位节点替换为真实内容。 */
+  replaceWith(...nodes) {
+    const parent = this.parentNode;
+    if (!parent) return this;
+    const index = parent.children.indexOf(this);
+    if (index < 0) return this;
+    const adopted = [];
+    for (const node of nodes) {
+      if (node instanceof FakeFragment) adopted.push(...node.children);
+      else if (node) adopted.push(node);
+    }
+    for (const node of adopted) if (node && typeof node === "object") node.parentNode = parent;
+    parent.children.splice(index, 1, ...adopted);
+    this.parentNode = null;
+    return this;
+  }
   /** 事件委托用：向上找最近的匹配祖先，支持 "tr" 与 "tr[data-key]" 两种选择器。 */
   closest(selector) {
     const [tag, attr] = String(selector).split("[");
@@ -108,12 +124,20 @@ class FakeFragment {
   append(...nodes) { for (const node of nodes) this.children.push(node); }
 }
 class FakeDocument {
-  constructor() { this.documentElement = new FakeNode("html"); this.activeElement = null; }
+  constructor() { this.documentElement = new FakeNode("html"); this.activeElement = null; this.listeners = {}; }
   createElement(tag) { return new FakeNode(tag); }
   createDocumentFragment() { return new FakeFragment(); }
   createTextNode(data) { return new FakeText(data); }
   getElementById() { return null; }
   querySelector() { return null; }
+  // 文档级监听：栅格把全局拖动挂在 document 上，测试要能派发
+  addEventListener(type, handler) { (this.listeners[type] ??= []).push(handler); }
+  removeEventListener(type, handler) {
+    const list = this.listeners[type] ?? [];
+    const at = list.indexOf(handler);
+    if (at >= 0) list.splice(at, 1);
+  }
+  dispatch(type, event = {}) { for (const fn of [...(this.listeners[type] ?? [])]) fn({ target: this, preventDefault() {}, ...event }); }
   head = new FakeNode("head");
 }
 export function installDom({ hash = "#/overview" } = {}) {

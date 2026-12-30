@@ -7,6 +7,7 @@ installDom();
 const math = await import("../app/charts/indicator-math.js");
 const options = await import("../app/charts/kline-options.js");
 const spark = await import("../app/charts/sparkline.js");
+const breadth = await import("../app/charts/breadth.js");
 const theme = await import("../app/charts/chart-theme.js");
 
 const makeBars = (n = 80) => Array.from({ length: n }, (_, i) => ({
@@ -178,6 +179,26 @@ test("sparklineModel: 生成 path，缺口处断开，数据不足返回 null", 
   assert.equal(spark.sparklineModel([1]), null);
   assert.equal(spark.sparklineModel([]), null);
   assert.equal(spark.sparklineModel([2, 2]).direction, "flat");
+});
+
+test("summarizeBreadth: 涨跌平分开计数，缺失不计入比例", () => {
+  const summary = breadth.summarizeBreadth([
+    { change_pct: 1.2 },
+    { change_pct: -0.4 },
+    { change_pct: 0 },
+    { change_pct: null },
+    {},
+  ]);
+  assert.equal(summary.up, 1);
+  assert.equal(summary.down, 1);
+  assert.equal(summary.flat, 1);
+  assert.equal(summary.unknown, 2);
+  assert.equal(summary.known, 3);
+  assert.ok(Math.abs(summary.upPct - (100 / 3)) < 1e-9);
+  assert.deepEqual(breadth.summarizeBreadth([]), {
+    up: 0, down: 0, flat: 0, unknown: 0, known: 0, total: 0, upPct: 0, downPct: 0, flatPct: 0,
+  });
+  assert.equal(breadth.summarizeBreadth(null).total, 0);
 });
 
 test("rangePosition: 52 周位置归一到 0–100，退化区间返回 null", () => {

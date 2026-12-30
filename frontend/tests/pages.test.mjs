@@ -88,6 +88,8 @@ test("overview 页面：指数卡片含振幅/成交额/迷你走势 + 行情表
   });
   const mount = h("div");
   await overview.renderOverview(mount, { meta: META, navigate: () => {} });
+  // 迷你走势在首屏之后异步回填，等一拍再断言
+  await new Promise((resolve) => setTimeout(resolve, 10));
   const text = mount.textContent;
   assert.ok(text.includes("行情总览"));
   assert.ok(text.includes("上证指数"));
@@ -97,6 +99,10 @@ test("overview 页面：指数卡片含振幅/成交额/迷你走势 + 行情表
   assert.ok(text.includes("Apple Inc."));
   assert.ok(text.includes("A 股"));
   assert.ok(text.includes("共 2 条"));
+  assert.ok(text.includes("全部市场 · 涨 2 · 跌 0 · 平 0"));
+  const indexSection = mount.find((n) => n.getAttribute("aria-labelledby") === "overview-index-title");
+  assert.equal(indexSection.querySelector("#breadth"), null);
+  assert.equal(mount.querySelector("#breadth").parentNode.getAttribute("aria-labelledby"), "overview-table-title");
   assert.ok(text.includes("财务数据未接入"));
   const spark = mount.find((n) => n.tagName === "SPAN" && String(n.className).includes("spark--down"));
   assert.ok(spark && spark.innerHTML.includes("<path"));
@@ -107,16 +113,25 @@ test("overview 页面：指数走势接口失败时显式标注而非静默留�
   stubFetch({ "/api/quotes": { as_of: "2026-11-17", total: 2, rows: ROWS, indices: [INDEX] } });
   const mount = h("div");
   await overview.renderOverview(mount, { meta: META, navigate: () => {} });
+  await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(mount.textContent.includes("走势不可用"));
-  assert.ok(mount.textContent.includes("HTTP 404"));
+  // 原始错误保留在 title / aria-label，卡片内文案保持简短
+  const failed = mount.find((n) => n.tagName === "SPAN" && String(n.className).includes("spark--empty") && n.textContent === "走势不可用");
+  assert.ok(failed);
+  assert.ok(String(failed.getAttribute("title")).includes("HTTP 404"));
 });
 
 test("overview 页面：接口失败时给出可读错误而不是空白", async () => {
   stubFetch({});
   const mount = h("div");
   await overview.renderOverview(mount, { meta: META, navigate: () => {} });
-  assert.ok(mount.textContent.includes("行情加载失败"));
-  assert.ok(mount.textContent.includes("指数加载失败"));
+  assert.ok(mount.textContent.includes("行情数据加载失败"));
+  // 主请求失败时收敛为单个页面级错误态，不重复提示
+  assert.equal(mount.findAll((n) => String(n.className).includes("error-box")).length, 1);
+  const indexSection = mount.find((n) => n.getAttribute("aria-labelledby") === "overview-index-title");
+  assert.equal(indexSection.querySelector("#breadth"), null);
+  const breadth = mount.querySelector("#breadth");
+  assert.equal(breadth.parentNode.getAttribute("aria-labelledby"), "overview-table-title");
 });
 
 test("overview 页面：市场筛选按钮切换过滤结果", async () => {
@@ -129,6 +144,7 @@ test("overview 页面：市场筛选按钮切换过滤结果", async () => {
   aShareButton.dispatch("click");
   assert.equal(aShareButton.getAttribute("aria-pressed"), "true");
   assert.ok(mount.textContent.includes("共 1 条"));
+  assert.ok(mount.textContent.includes("A 股 · 涨 1 · 跌 0 · 平 0"));
   const row = mount.findAll((n) => n.tagName === "TR")[1];
   mount.find((n) => n.tagName === "TBODY").dispatch("click", { target: row.children[0] });
   assert.ok(navigated && navigated.startsWith("#/stock/A/"));
@@ -156,6 +172,10 @@ test("detail 页面：报价头 + 指标分组通过率 + 评分条 + 52 周位�
   });
   const text = mount.textContent;
   assert.ok(text.includes("Apple Inc."));
+  assert.ok(text.includes("日内位置"));
+  assert.ok(text.includes("75.0%"));
+  const session = mount.find((n) => n.getAttribute("aria-label") === "日内位置");
+  assert.equal(session.find((n) => String(n.className).includes("range__cursor")).getAttribute("style"), "left:75.0%");
   assert.ok(text.includes("关键指标"));
   assert.ok(text.includes("数据缺口"));
   assert.ok(text.includes("66.67 / 100"));
@@ -201,6 +221,9 @@ test("detail 页面：名称缺失时回退到代码", async () => {
   await detail.renderDetail(mount, { params: { market: "A", symbol: "000001" }, meta: null, watchlist: [], setWatchlist: () => {} });
   assert.ok(mount.textContent.includes("000001"));
   assert.ok(mount.textContent.includes("—"));
+  const session = mount.find((n) => n.getAttribute("aria-label") === "日内位置");
+  assert.equal(session.getAttribute("aria-valuenow"), null);
+  assert.equal(session.find((n) => String(n.className).includes("range__cursor")), null);
 });
 
 test("kline 页面：周期与指标按钮 + 无图表库时的降级文案", async () => {
@@ -251,8 +274,12 @@ test("kline 页面：读数面板默认显示当前周期最后一根 K 线", as
   delete globalThis.echarts;
 });
 
-test("kline 页面：切换周期与指标会重建配置", async () => {
+test("kline 页面：切换周期与指标会重建配置（复用同一份行情）", async () => {
   delete globalThis.echarts;
+  const options = [];
+  globalThis.echarts = {
+    init: () => ({ setOption: (option) => options.push(option), on: () => {}, resize: () => {}, dispose: () => {} }),
+  };
   const seen = [];
   stubFetch({ "/api/kline": (url) => { seen.push(String(url)); return { market: "A", symbol: "600519", adjust: "前复权(fqt=1)", source: "eastmoney", as_of: "2026-11-17", bars: BARS }; } });
   const mount = h("div");
@@ -268,7 +295,13 @@ test("kline 页面：切换周期与指标会重建配置", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(macd.getAttribute("aria-pressed"), "true");
   assert.deepEqual(states.at(-1), { period: "1M", indicators: ["MA", "MACD"] });
-  assert.ok(seen.length >= 3);
+  // 周期/指标切换只重设 option，不重复拉取同一份行情（缓存是有意设计）
+  assert.equal(seen.length, 1);
+  assert.ok(options.length >= 3);
+  // 周期切片后才决定可视窗口：dataZoom 不能再用 start=60 截掉前 60%
+  assert.equal(options.at(-1).dataZoom[0].start, 0);
+  assert.equal(options.at(-1).dataZoom[0].end, 100);
+  delete globalThis.echarts;
 });
 
 test("kline 页面：接口失败时提示降级", async () => {

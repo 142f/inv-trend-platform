@@ -84,6 +84,96 @@ def _atr(bars: Sequence[Mapping[str, Any]], period: int = 14) -> float | None:
     return _mean(true_ranges) if true_ranges else None
 
 
+def atr(bars: Sequence[Mapping[str, Any]], period: int = 14) -> float | None:
+    """公开的 ATR（真实波幅均值）口径：复用内部 ``_atr``，不另写一套。
+
+    需要 ``period+1`` 根含 high/low/close 的日线；样本不足或关键字段缺失时
+    返回 ``None``，绝不补零。
+    """
+
+    return _atr(bars, period)
+
+
+def ema_metrics(
+    bars: Sequence[Mapping[str, Any]],
+    *,
+    fast: int = 20,
+    slow: int = 60,
+    slope_window: int = 5,
+) -> dict[str, Any]:
+    """展示级 EMA 交叉口径：快线/慢线、价差百分比与快线斜率。
+
+    复用 :func:`_ema`（与 ``trend_metrics`` 同一个种子与递推），不新写 EMA。
+
+    状态规则（仅用于单页工作台展示，阈值固定、可被测试锁死）：
+
+    * ``多头``：``ema_fast > ema_slow`` 且 ``slope_pct > 0``；
+    * ``空头``：``ema_fast < ema_slow`` 且 ``slope_pct < 0``；
+    * ``纠缠``：其余一切情形，包括两线相等、斜率为 0/缺失、斜率窗口不足。
+
+    样本不足（少于 ``slow`` 根，或无法计算斜率）时对应字段为 ``None``；
+    若连慢线都无法计算，``state`` 为 ``None`` 而不是强行归为「纠缠」，
+    避免把「没数据」显示成「方向纠缠」。
+
+    注意：这是**展示级交叉口径**，只回答「当前 EMA 排列与斜率如何」。
+    回测级的 EMA 生命周期（金叉/死叉事件、持仓状态机、退出与费用）仍在
+    ``inv_trend.core.EMA趋势策略``，两者**不宣称等价**：本函数不产生交易
+    信号、不扣成本、不管理持仓。
+    """
+
+    if fast <= 0 or slow <= 0 or slope_window < 0:
+        raise ValueError("fast/slow 必须为正整数，slope_window 不能为负")
+    if fast >= slow:
+        raise ValueError("fast 必须小于 slow")
+
+    clean: list[tuple[str, float]] = []
+    for bar in bars or []:
+        close = _finite(bar.get("close"))
+        if close is not None and close > 0:
+            clean.append((str(bar.get("date") or ""), close))
+    clean.sort(key=lambda item: item[0])  # 与 trend_metrics 相同：按日期升序
+    closes = [close for _, close in clean]
+
+    ema_fast = _ema(closes, fast)
+    ema_slow = _ema(closes, slow)
+
+    if ema_slow is None:
+        # 慢线样本不足时，快线仍可独立展示；价差/斜率/状态都依赖慢线或完整窗口，
+        # 一律 None，不把「数据不足」伪装成「纠缠」。
+        return {
+            "ema_fast": ema_fast,
+            "ema_slow": None,
+            "spread_pct": None,
+            "slope_pct": None,
+            "state": None,
+            "bar_count": len(closes),
+        }
+
+    spread_pct = (ema_fast / ema_slow - 1.0) * 100.0 if ema_slow != 0 else None
+
+    slope_pct: float | None = None
+    if slope_window > 0 and len(closes) - slope_window >= fast:
+        previous_fast = _ema(closes[:-slope_window], fast)
+        if previous_fast is not None and previous_fast > 0:
+            slope_pct = (ema_fast / previous_fast - 1.0) * 100.0
+
+    if ema_fast > ema_slow and slope_pct is not None and slope_pct > 0:
+        state = "多头"
+    elif ema_fast < ema_slow and slope_pct is not None and slope_pct < 0:
+        state = "空头"
+    else:
+        state = "纠缠"
+
+    return {
+        "ema_fast": ema_fast,
+        "ema_slow": ema_slow,
+        "spread_pct": spread_pct,
+        "slope_pct": slope_pct,
+        "state": state,
+        "bar_count": len(closes),
+    }
+
+
 def trend_metrics(bars: Sequence[Mapping[str, Any]], *, as_of: str | None = None) -> dict[str, Any]:
     """Compute trend/momentum/volatility/breakout metrics from OHLCV bars."""
 

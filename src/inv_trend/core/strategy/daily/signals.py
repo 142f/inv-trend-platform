@@ -237,11 +237,27 @@ def _complete_mask(values: pd.Series) -> pd.Series:
     return values.astype("string").str.strip().str.lower().isin({"1", "true", "yes", "y"})
 
 
+_TIMESTAMP_CANDIDATES = ("timestamp", "time", "date", "datetime")
+
+
+def _timestamp_column(bars: pd.DataFrame) -> str | None:
+    folded: dict[str, list[str]] = {}
+    for column in bars.columns:
+        folded.setdefault(str(column).strip().casefold(), []).append(str(column))
+    chosen: list[str] = []
+    for name in _TIMESTAMP_CANDIDATES:
+        matches = folded.get(name, [])
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous timestamp column {name!r}: {matches}")
+        if len(matches) == 1:
+            chosen.append(matches[0])
+    if len(chosen) > 1:
+        raise ValueError(f"ambiguous timestamp columns: {chosen}")
+    return chosen[0] if chosen else None
+
+
 def _timestamps(bars: pd.DataFrame) -> pd.DatetimeIndex:
-    timestamp_column = next(
-        (column for column in ("timestamp", "time", "date", "datetime") if column in bars),
-        None,
-    )
+    timestamp_column = _timestamp_column(bars)
     values: Any
     if timestamp_column is not None:
         values = bars[timestamp_column]
@@ -583,7 +599,12 @@ def _empty_analysis(*, input_bars: int) -> dict[str, Any]:
                 "sma_10_20": None,
                 "macd_12_26_9": None,
             },
-            "unavailable_indicators": ["turtle_20", "sma_10_20", "macd_12_26_9"],
+            "unavailable_indicators": [
+                "turtle_20",
+                "turtle_55",
+                "sma_10_20",
+                "macd_12_26_9",
+            ],
         },
         "status": {
             "state": "insufficient_history",

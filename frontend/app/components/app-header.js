@@ -5,16 +5,15 @@ import { readPref, writePref } from "../core/prefs.js";
 import { renderSearchBox } from "./search-box.js";
 
 const NAV = [
-  { href: ROUTES.OVERVIEW, label: "行情总览" },
-  { href: ROUTES.WATCHLIST, label: "自选股" },
-  { href: ROUTES.SEARCH, label: "搜索" },
+  { href: ROUTES.COCKPIT, label: "工作台", matches: [ROUTES.COCKPIT] },
+  { href: ROUTES.OVERVIEW, label: "市场工作台", matches: [ROUTES.OVERVIEW, ROUTES.WATCHLIST, ROUTES.SEARCH] },
 ];
 
 export function renderHeader({ current, onSearch, onSelect, onToggleTheme, onHelp, theme }) {
   const nav = h("nav", { class: "app-header__nav", "aria-label": "主导航" },
     ...NAV.map((item) => h("a", {
       class: "nav-link", href: item.href, text: item.label,
-      "aria-current": current?.startsWith(item.href) ? "page" : null,
+      "aria-current": item.matches.some((prefix) => current?.startsWith(prefix)) ? "page" : null,
     })),
   );
   const search = renderSearchBox({ onQuery: onSearch, onSelect });
@@ -30,7 +29,7 @@ export function renderHeader({ current, onSearch, onSelect, onToggleTheme, onHel
   });
 
   return h("header", { class: "app-header", role: "banner" },
-    h("div", { class: "app-header__brand", text: "行情终端" }),
+    h("a", { class: "app-header__brand", href: ROUTES.OVERVIEW, title: "返回行情总览", text: "行情终端" }),
     nav,
     h("div", { class: "app-header__aside" }, search.root, helpButton, themeButton),
   );

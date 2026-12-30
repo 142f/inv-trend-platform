@@ -8,9 +8,15 @@ import { pickBenchmark } from "../core/benchmark.js";
 import { groupNames, listKey, moveItem, removeFromWatchlist, removeMany, setGroup, writeWatchlist } from "../core/watchlist.js";
 import { renderEmptyState, renderErrorBox, renderSkeletonTable } from "../components/states.js";
 
-export async function renderWatchlist(mount, { watchlist, setWatchlist, query = {} }) {
+export async function renderWatchlist(mount, { watchlist, setWatchlist, query = {}, registerCleanup }) {
   const page = h("div", { class: "page page--watchlist" });
   mount.replaceChildren(page);
+  const controller = new AbortController();
+  let disposed = false;
+  registerCleanup?.(() => {
+    disposed = true;
+    controller.abort();
+  });
   let list = watchlist ?? [];
   const commit = (next) => {
     list = next;
@@ -30,7 +36,8 @@ export async function renderWatchlist(mount, { watchlist, setWatchlist, query = 
   }
   body.append(renderSkeletonTable(3, 6));
   try {
-    const payload = await api.quotes({ symbols: list.map(listKey).join(","), limit: QUOTE_LIMIT });
+    const payload = await api.quotes({ symbols: list.map(listKey).join(","), limit: QUOTE_LIMIT }, { signal: controller.signal });
+    if (disposed) return;
     const rowsByKey = new Map((payload.rows ?? []).map((row) => [`${row.market}:${row.symbol}`, row]));
     const benchmarks = Object.fromEntries(MARKET_ORDER.map((market) => [market, pickBenchmark(payload.indices, market)]));
     const selected = new Set();
@@ -49,6 +56,10 @@ export async function renderWatchlist(mount, { watchlist, setWatchlist, query = 
         return;
       }
       const groups = groupNames(list);
+      if (groupFilter !== "ALL" && !groups.includes(groupFilter)) {
+        groupFilter = "ALL";
+        replaceQuery({ group: undefined });
+      }
       const visible = list
         .map((entry, index) => ({ entry, index, row: rowsByKey.get(listKey(entry)) ?? null }))
         .filter(({ entry }) => groupFilter === "ALL" || entry.group === groupFilter);
@@ -112,8 +123,8 @@ export async function renderWatchlist(mount, { watchlist, setWatchlist, query = 
             onchange: (event) => { commit(setGroup(list, entry.market, entry.symbol, event.target.value)); paint(); },
           })),
           h("td", { "data-label": "排序" },
-            h("button", { class: "btn btn--ghost", type: "button", text: "↑", "aria-label": `上移 ${entry.symbol}`, onclick: () => { commit(moveItem(list, index, index - 1)); paint(); } }),
-            h("button", { class: "btn btn--ghost", type: "button", text: "↓", "aria-label": `下移 ${entry.symbol}`, onclick: () => { commit(moveItem(list, index, index + 1)); paint(); } }),
+            h("button", { class: "btn btn--ghost", type: "button", text: "↑", disabled: index === 0 ? "disabled" : null, "aria-label": `上移 ${entry.symbol}`, onclick: () => { commit(moveItem(list, index, index - 1)); paint(); } }),
+            h("button", { class: "btn btn--ghost", type: "button", text: "↓", disabled: index === list.length - 1 ? "disabled" : null, "aria-label": `下移 ${entry.symbol}`, onclick: () => { commit(moveItem(list, index, index + 1)); paint(); } }),
           ),
           h("td", { "data-label": "操作" }, h("button", {
             class: "btn btn--ghost", type: "button", text: "移除",
@@ -121,12 +132,24 @@ export async function renderWatchlist(mount, { watchlist, setWatchlist, query = 
           })),
         ));
       }
+      const clearDragOver = () => {
+        for (const tr of tbody.querySelectorAll?.(".is-drag-over") ?? []) tr.classList?.remove?.("is-drag-over");
+      };
       tbody.addEventListener("dragstart", (event) => {
         dragFrom = Number(event.target.closest?.("tr")?.getAttribute("data-index"));
       });
-      tbody.addEventListener("dragover", (event) => event.preventDefault());
+      tbody.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        clearDragOver();
+        event.target.closest?.("tr")?.classList?.add?.("is-drag-over");
+      });
+      tbody.addEventListener("dragleave", (event) => {
+        event.target.closest?.("tr")?.classList?.remove?.("is-drag-over");
+      });
+      tbody.addEventListener("dragend", clearDragOver);
       tbody.addEventListener("drop", (event) => {
         event.preventDefault();
+        clearDragOver();
         const to = Number(event.target.closest?.("tr")?.getAttribute("data-index"));
         if (Number.isInteger(dragFrom) && Number.isInteger(to)) { commit(moveItem(list, dragFrom, to)); paint(); }
         dragFrom = null;
@@ -148,6 +171,10 @@ export async function renderWatchlist(mount, { watchlist, setWatchlist, query = 
     };
     paint();
   } catch (error) {
-    body.replaceChildren(renderErrorBox(error.message, { title: "自选股行情加载失败" }));
+    if (disposed) return;
+    body.replaceChildren(renderErrorBox(error.message, {
+      title: "自选股行情加载失败",
+      onRetry: () => renderWatchlist(mount, { watchlist: list, setWatchlist, query, registerCleanup }),
+    }));
   }
 }

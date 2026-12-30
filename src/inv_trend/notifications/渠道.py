@@ -100,3 +100,19 @@ class WebhookNotifier:
                                     retryable=exc.code == 429 or exc.code >= 500, http_status=exc.code) from exc
         except (URLError, OSError) as exc:
             raise NotificationError('webhook transport failed: ' + str(exc), retryable=True) from exc
+
+
+class NullNotifier:
+    """测试与默认值用的空渠道：不产生任何网络 I/O，始终返回成功回执。
+
+    与 :class:`WebhookNotifier` 一样实现 ``send(event)``，但不校验事件身份，
+    以便调度器在未配置真实 webhook 时仍能走完告警去重/重试链路。
+    """
+
+    channel_id = 'null'
+
+    def send(self, event: Mapping[str, object]) -> DeliveryReceipt:
+        event_id = event.get('event_id') if isinstance(event, Mapping) else None
+        if not isinstance(event_id, str):
+            event_id = '0' * 64
+        return DeliveryReceipt(self.channel_id, event_id, 200)

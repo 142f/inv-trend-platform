@@ -39,20 +39,25 @@ def training_score(folds: list[dict]) -> tuple[float, bool]:
     if not folds or any(f.get("scope") != "TRAIN" for f in folds):
         raise ValueError("parameter selection requires TRAIN-tagged folds only")
     metrics = [f["metrics"] for f in folds]
-    sr = [m["sharpe_ratio"] if m["sharpe_ratio"] is not None else -3.0 for m in metrics]
+    valid_sr = [m["sharpe_ratio"] for m in metrics if m["sharpe_ratio"] is not None]
+    missing_sr = len(metrics) - len(valid_sr)
     worst = max(m["max_drawdown"] for m in metrics)
     positive = mean(m["total_return"] > 0 for m in metrics)
     count = sum(m["fill_count"] for m in metrics)
-    score = median(sr) - pstdev(sr) - 2 * worst
-    eligible = positive >= 2 / 3 and median(sr) > 0 and worst <= 0.35 and count >= 6
+    if not valid_sr:
+        return float(-3.0 - 2 * worst), False
+    spread = pstdev(valid_sr) if len(valid_sr) > 1 else 0.0
+    score = median(valid_sr) - spread - 2 * worst
+    eligible = (missing_sr == 0 and positive >= 2 / 3 and median(valid_sr) > 0
+                and worst <= 0.35 and count >= 6)
     return float(score), bool(eligible)
 
 
 def block_bootstrap(returns, *, trials=36, seed=20260908, block=20, samples=400) -> dict:
     """Descriptive OOS mean-return CI; NOT DSR/PBO or a proof of live alpha.
 
-    Bonferroni scales a one-sided centered moving-block bootstrap p-value. All trial
-    counts remain disclosed. Samples are deliberately deterministic/reproducible.
+    Bonferroni scales a one-sided centered circular block bootstrap p-value (% length
+    wrap-around). All trial counts remain disclosed. Samples are deterministic.
     """
     r = np.asarray(returns, dtype=float)
     if len(r) < block * 2:

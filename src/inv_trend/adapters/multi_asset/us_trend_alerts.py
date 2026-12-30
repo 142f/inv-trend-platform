@@ -204,6 +204,10 @@ def detect_trend_breakouts(bars: pd.DataFrame) -> list[dict[str, object]]:
     """检测最新 K 线是否突破/跌破 20 日和 55 日通道。"""
 
     df = _normalize_bars(bars, symbol=str(bars["symbol"].iloc[0]) if "symbol" in bars.columns and not bars.empty else "")
+    dropped_latest = df.attrs.get("dropped_latest_date")
+    if dropped_latest:
+        # 最新一根 K 线不完整时不生成信号：否则通道会静默少算一天，前高偏低
+        raise ValueError(f"最新交易日 {dropped_latest} 的 K 线不完整（high/low 缺失），拒绝生成通道信号")
     if len(df) < 56:
         raise ValueError("日 K 数量不足，至少需要 56 根 K 线")
 
@@ -433,6 +437,7 @@ def _fetch_yahoo_daily_bars(symbol: str, config: TrendAlertConfig) -> pd.DataFra
 def _normalize_bars(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     if df.empty:
         raise ValueError(f"{symbol} 日 K 数据为空")
+    inherited_drop = df.attrs.get("dropped_latest_date") if hasattr(df, "attrs") else None
     out = df.copy()
     if "date" not in out.columns and out.index.name in {"date", "time"}:
         out = out.reset_index()
@@ -441,15 +446,25 @@ def _normalize_bars(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     if missing:
         raise ValueError(f"{symbol} 日 K 缺少字段：{missing}")
     out["date"] = pd.to_datetime(out["date"], utc=True)
-    out["symbol"] = symbol or str(out.get("symbol", "").iloc[0])
+    if "symbol" in out.columns and not symbol:
+        symbol = str(out["symbol"].iloc[0])
+    out["symbol"] = symbol or "UNKNOWN"
     for column in ["open", "high", "low", "close", "volume"]:
         out[column] = pd.to_numeric(out[column], errors="coerce")
+    latest_raw_date = out["date"].max()
     out = out.dropna(subset=["date", "open", "high", "low", "close"])
     out = out[(out[["open", "high", "low", "close"]] > 0).all(axis=1)]
     out = out.sort_values("date").drop_duplicates(subset=["date"], keep="last").reset_index(drop=True)
     if out.empty:
         raise ValueError(f"{symbol} 日 K 清洗后为空")
-    return out[["date", "symbol", "open", "high", "low", "close", "volume"]]
+    # 记录「最新交易日被清洗掉」这一事实：不记录的话，下游通道会静默退回上一日，
+    # 用陈旧窗口算出偏低的前高（曾出现 high_20=12.25 而真实前高 12.35）。
+    out.attrs["dropped_latest_date"] = (
+        None if pd.isna(latest_raw_date) or out["date"].max() == latest_raw_date else str(latest_raw_date.date())
+    ) or inherited_drop
+    clean = out[["date", "symbol", "open", "high", "low", "close", "volume"]]
+    clean.attrs["dropped_latest_date"] = out.attrs["dropped_latest_date"]
+    return clean
 
 
 def _http_get_text(url: str, *, timeout: int) -> str:

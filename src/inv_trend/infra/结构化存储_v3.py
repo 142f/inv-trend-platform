@@ -8,6 +8,7 @@ import gzip
 from inv_trend.infra.integrity import sha256_bytes as digest
 import io
 import json
+import logging
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -21,6 +22,7 @@ from inv_trend.infra.目录故障 import catalog_access
 
 DB_RELATIVE = V3_AUTHORITY_PATH
 STAGES = ('raw', 'processed', 'features/indicators', 'signals', 'backtests', 'reports', 'metadata')
+logger = logging.getLogger(__name__)
 
 
 def stage_of_key(key: str) -> str:
@@ -445,7 +447,8 @@ class CatalogPath(type(Path())):
                 key=store.key(raw)
                 rows=store.rows('SELECT o.path,o.codec FROM data_aliases a JOIN data_objects o ON a.object_id=o.object_id WHERE a.logical_path=?',(key,))
                 if rows and rows[0]['codec']=='identity':return str(store.physical(rows[0]['path']))
-            except StoreError:pass
+            except StoreError as exc:
+                logger.debug("CatalogPath.__fspath__ fallback to raw path %s: %s", raw, exc)
         return raw
 
     def read_bytes(self):
@@ -454,7 +457,8 @@ class CatalogPath(type(Path())):
             pointer=self._dynamic_pointer(store)
             if pointer is not None:return pointer
             try:return store.read_bytes(self)
-            except FileNotFoundError:pass
+            except FileNotFoundError as exc:
+                logger.debug("CatalogPath.read_bytes store miss for %s: %s", self, exc)
             key=store.key(self)
             # Database is authoritative; an old unregistered metadata file may not shadow it.
             if key.split('/')[0] in ('manifests','dataset_manifests','quality_reports','ingestion_reports','reviews','normalized','curated'):
@@ -509,7 +513,8 @@ class CatalogPath(type(Path())):
                     if len(tail)>=len(token) and all(fnmatch.fnmatchcase(a,b) for a,b in zip(tail,token)):
                         key=prefix+'/'.join(tail[:len(token)])
                         p=CatalogPath(store.root/key);found[str(p)]=p
-            except StoreError:pass
+            except StoreError as exc:
+                logger.debug("CatalogPath.glob fallback to filesystem for %s: %s", self, exc)
         yield from (found[k] for k in sorted(found))
 
     def resolve(self,strict=False):

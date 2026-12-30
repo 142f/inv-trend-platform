@@ -1,0 +1,25 @@
+{
+  "schema_version": "cost-model/v1",
+  "name": "default",
+  "description": "成本与执行口径单一真源。数值取三个已接入消费端在本次收敛前的实际默认值；min_commission 与 stamp_duty_bps 历史代码未收取，置 0 以保证回测/纸账数值不变。修改数值属于参数变更，必须同步更新回测基线与 docs/成本与执行口径_v1.md。",
+  "currency": {
+    "value": null,
+    "note": "历史纸账 PaperRouter 按 symbol 通用记账、panel_strategy 与 EMA趋势策略均未定义币种，故为 null（未指定）。当前消费端为美股/通用标的研究口径；若未来接入 A 股现金账户，应显式置为 CNY 并启用卖出印花税，且属于参数变更。"
+  },
+  "commission_bps": {
+    "value": 10.0,
+    "note": "迭代前实际默认 10.0bps：src/inv_trend/adapters/execution/paper_router.py:45（PaperRouter.__init__ commission_bps=10.0，费用=成交名义本金×bps/10000，见旧 :91）；src/inv_trend/application/backtest/panel_strategy.py:34（PanelBacktestConfig.commission_bps=10.0，见旧 :97）；scripts/面板策略回测_v1.py:34 CLI 默认同为 10.0。注意 config/滚动验证协议_v2.json:59 等处的 cost_bps=1.0 属于多资产引擎按品种冻结的另一套规格，不是本字段，本次不并入、不修改。"
+  },
+  "min_commission": {
+    "value": 0.0,
+    "note": "迭代前三个消费端均无单笔最低佣金逻辑（paper_router.py 旧 :91、panel_strategy.py 旧 :97 仅按比例收取；EMA趋势策略.py 旧 :24 的 fee 也是比例费率）。0.0 表示不启用最低佣金，fees() 中 max(比例佣金, 0) 与旧实现逐笔相等。若启用（如 A 股单笔最低 5 元），必须显式改本值并同步基线。"
+  },
+  "slippage_bps": {
+    "value": 5.0,
+    "note": "迭代前实际默认 5.0bps：paper_router.py:44（旧 :88-89 买入上滑/卖出下滑）；panel_strategy.py:35（旧 :98、:124-127、:173）；core/EMA趋势策略.py:25 写为小数 0.0005（=5bps，旧 :186 作为周转成本率 fee+slippage）。application/perpetual_audit/分钟执行.py:29、application/多品种验收.py:65 等亦为 5.0，但属于未接入本模块的独立口径（见 docs 对照表与 AST 白名单）。"
+  },
+  "stamp_duty_bps": {
+    "value": 0.0,
+    "note": "迭代前三个消费端均未收取印花税（paper_router.py 旧 :91 只有比例佣金；panel_strategy.py 旧 :97、:133、:187 只有 commission；EMA趋势策略.py 旧 :186 为 fee+slippage）。0.0 表示不收取，fees() 仅在 SELL 侧叠加该值，当前与旧数值一致。A 股卖出印花税若启用（历史税率曾为 5bps，以券商/税务口径为准），需显式改本值、置 currency=CNY 并更新回测基线；本字段只对卖出侧生效。"
+  }
+}

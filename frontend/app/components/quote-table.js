@@ -95,7 +95,11 @@ export function renderQuoteRow(row, { scale = { change: 0, change_pct: 0 }, inde
     changeCell(row, "change", "涨跌额", scale.change, digits),
     changeCell(row, "change_pct", "涨跌幅", scale.change_pct, 2),
     td("成交量", { class: "num", text: formatVolume(row.volume) }),
-    td("成交额", { class: "num", text: formatVolume(row.turnover) }),
+    td("成交额", {
+      class: "num",
+      title: `计价币种 ${currencyOf(row.market)}`,
+      text: row.turnover === null || row.turnover === undefined ? NULL_TEXT : `${currencyOf(row.market)} ${formatVolume(row.turnover)}`,
+    }),
     td("行业", { text: row.industry ?? NULL_TEXT }),
     td("更新", { class: "num", text: formatDate(row.as_of) }),
   );
@@ -190,11 +194,12 @@ export function renderQuoteTable(rows, { onSelect, sort = null, onSortChange = n
     const row = rowOf(event);
     if (row) { event.preventDefault?.(); onSelect?.(row); }
   });
-  wrap.addEventListener("scroll", () => {
+  const onScroll = () => {
     if (!useVirtual || frame) return;
     const raf = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 16));
     frame = raf(() => { frame = 0; renderWindow(); });
-  });
+  };
+  wrap.addEventListener("scroll", onScroll);
 
   const headerCells = COLUMNS.map((col) => {
     const icon = h("span", { class: "sort-icon", "aria-hidden": "true" });
@@ -211,7 +216,11 @@ export function renderQuoteTable(rows, { onSelect, sort = null, onSortChange = n
   });
   table.append(h("thead", {}, h("tr", {}, ...headerCells)), tbody);
   // 容器尺寸变化（如视口从移动端切回桌面）时重算窗口
-  if (typeof globalThis.ResizeObserver === "function") new globalThis.ResizeObserver(() => renderWindow()).observe(wrap);
+  let observer = null;
+  if (typeof globalThis.ResizeObserver === "function") {
+    observer = new globalThis.ResizeObserver(() => renderWindow());
+    observer.observe(wrap);
+  }
   // deferPaint：先挂到 DOM 再由调用方 repaint，首帧即可按真实视口高度窗口化
   if (!deferPaint) paint();
 
@@ -222,5 +231,13 @@ export function renderQuoteTable(rows, { onSelect, sort = null, onSortChange = n
   };
   wrap.getState = () => ({ ...state });
   wrap.repaint = paint;
+  /** 卸载时由页面调用：断开观察者、移除监听，避免反复进出页面累积。 */
+  wrap.destroy = () => {
+    if (frame && globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame(frame);
+    frame = 0;
+    observer?.disconnect();
+    observer = null;
+    wrap.removeEventListener("scroll", onScroll);
+  };
   return wrap;
 }

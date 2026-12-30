@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
+import re
+from datetime import date, datetime, timezone
 from typing import Any, Iterable
 
+from inv_trend.data.market_snapshot import expected_trading_day
+
 NULL_TEXT = "—"
+
+_A_MARKETS = {"A", "AS", "CN", "SH", "SZ"}
+_HK_MARKETS = {"HK", "HKG"}
+_US_MARKETS = {"US", "USA"}
+_A_SUFFIX_RE = re.compile(r"(\d{6})\.(?:SH|SS|SZ)")
+_A_PREFIX_RE = re.compile(r"(?:SH|SZ)(\d{6})")
+_HK_SYMBOL_RE = re.compile(r"(\d{1,5})(?:\.HK)?")
+_US_SEPARATOR_RE = re.compile(r"[A-Z0-9]+[-/][A-Z0-9]+")
 
 
 def is_null(value: Any) -> bool:
@@ -13,6 +25,63 @@ def is_null(value: Any) -> bool:
     if isinstance(value, float) and value != value:  # NaN
         return True
     return False
+
+
+def canonical_symbol(market: str | None, symbol: str | None) -> tuple[str, str]:
+    """把路由/自选股代码归一为快照使用的市场与裸代码。
+
+    只处理已明确的交易所格式；无法识别的代码保留去空格、大写后的原值，
+    不猜测市场、后缀或补零规则，避免把 404/503 变成错误命中。
+    """
+    raw_market = str(market or "").strip().upper()
+    raw_symbol = str(symbol or "").strip().upper()
+
+    if raw_market in _A_MARKETS:
+        normalized_market = "A"
+        normalized_symbol = raw_symbol
+        suffix = _A_SUFFIX_RE.fullmatch(normalized_symbol)
+        if suffix:
+            normalized_symbol = suffix.group(1)
+        else:
+            prefix = _A_PREFIX_RE.fullmatch(normalized_symbol)
+            if prefix:
+                normalized_symbol = prefix.group(1)
+        return normalized_market, normalized_symbol
+
+    if raw_market in _HK_MARKETS:
+        normalized_symbol = raw_symbol
+        match = _HK_SYMBOL_RE.fullmatch(normalized_symbol)
+        if match:
+            normalized_symbol = match.group(1).zfill(5)
+        return "HK", normalized_symbol
+
+    if raw_market in _US_MARKETS:
+        normalized_symbol = raw_symbol
+        if _US_SEPARATOR_RE.fullmatch(normalized_symbol):
+            normalized_symbol = normalized_symbol.replace("-", ".").replace("/", ".")
+        return "US", normalized_symbol
+
+    return raw_market, raw_symbol
+
+
+def symbol_candidates(market: str | None, symbol: str | None) -> list[tuple[str, str]]:
+    """按「原样优先、归一化兜底」返回候选键，供路由逐级尝试。
+
+    原样优先是必要的：A 股指数 `SH000001`（上证指数）归一化后会变成 `000001`
+    （平安银行），只保留归一化结果会把指数行情换成个股行情。
+    """
+    raw_market = str(market or "").strip().upper()
+    raw_symbol = str(symbol or "").strip().upper()
+    canonical_market, canonical_value = canonical_symbol(raw_market, raw_symbol)
+    candidates: list[tuple[str, str]] = []
+    for item in (
+        (canonical_market, raw_symbol),
+        (canonical_market, canonical_value),
+        (raw_market, raw_symbol),
+    ):
+        if item[1] and item not in candidates:
+            candidates.append(item)
+    return candidates
 
 
 def fmt_number(value: Any, digits: int = 2) -> str:
@@ -48,7 +117,7 @@ def parse_symbol_filter(raw: str | None) -> set[tuple[str, str]] | None:
             market, symbol = part.split(":", 1)
         else:
             market, symbol = "", part
-        out.add((market.strip().upper(), symbol.strip().upper()))
+        out.add(canonical_symbol(market, symbol))
     return out or None
 
 
@@ -59,14 +128,16 @@ def filter_quotes(
     query: str | None = None,
     symbols: str | None = None,
     limit: int = 500,
-) -> list[dict]:
-    market_key = (market or "").strip().upper()
+    return_total: bool = False,
+) -> list[dict] | tuple[list[dict], int]:
+    market_key, _ = canonical_symbol(market, "")
+    if market_key in {"", "ALL", "*"}:
+        market_key = ""
     needle = (query or "").strip().upper()
     wanted = parse_symbol_filter(symbols)
     result: list[dict] = []
     for row in rows:
-        row_market = str(row.get("market", "")).upper()
-        row_symbol = str(row.get("symbol", "")).upper()
+        row_market, row_symbol = canonical_symbol(row.get("market"), row.get("symbol"))
         if market_key and row_market != market_key:
             continue
         if wanted is not None:
@@ -78,7 +149,11 @@ def filter_quotes(
                 continue
         result.append(row)
     result.sort(key=lambda item: (str(item.get("market", "")), str(item.get("symbol", ""))))
-    return result[: max(0, limit)]
+    matched_total = len(result)
+    page = result[: max(0, limit)]
+    if return_total:
+        return page, matched_total
+    return page
 
 
 def search_rows(rows: Iterable[dict], query: str, limit: int = 20) -> list[dict]:
@@ -106,9 +181,70 @@ def slice_bars(bars: list[dict], limit: int = 250) -> list[dict]:
     return bars[-limit:]
 
 
+def _parse_iso_date(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+        except ValueError:
+            return None
+
+
+def build_fresh_meta(meta: dict, now_utc: datetime | None = None) -> dict:
+    """在快照 meta 副本上追加实时新鲜度字段，不污染 SnapshotStore 缓存。
+
+    stale_days 为 as_of 到当前期望收盘日的自然日差；当前交易日历只按周末
+    回退，未接入法定节假日，因此不声称是真实交易日计数。
+    """
+    now = now_utc or datetime.now(timezone.utc)
+    fresh = dict(meta)
+    markets = dict(meta.get("markets") or {})
+    fresh_markets: dict[str, dict] = {}
+
+    for raw_market, raw_market_meta in markets.items():
+        market_meta = dict(raw_market_meta or {})
+        market, _ = canonical_symbol(raw_market, "")
+        as_of_date = _parse_iso_date(market_meta.get("as_of"))
+        expected_live: str | None = None
+        stale_days: int | None = None
+
+        if as_of_date is not None:
+            expected_live = expected_trading_day(
+                market,
+                as_of_date.isoformat(),
+                now,
+            )
+            live_date = _parse_iso_date(expected_live)
+            if live_date is not None:
+                stale_days = (live_date - as_of_date).days
+
+        market_meta["expected_trading_day_live"] = expected_live
+        market_meta["stale_days"] = stale_days
+        fresh_markets[str(raw_market)] = market_meta
+
+    fresh["markets"] = fresh_markets
+    fresh["checked_at"] = now.isoformat()
+    return fresh
+
+
 def derive_stats(quote: dict) -> list[dict]:
     """按快照字段派生详情页指标卡；缺失字段保留 NULL 占位。"""
-    digits = int(quote.get("price_digits") or 2)
+    raw_digits = quote.get("price_digits")
+    if raw_digits is None or (isinstance(raw_digits, str) and not raw_digits.strip()):
+        digits = 2
+    else:
+        try:
+            digits = int(raw_digits)
+        except (TypeError, ValueError):
+            digits = 2
     return [
         {"label": "今开", "value": fmt_number(quote.get("open"), digits)},
         {"label": "最高", "value": fmt_number(quote.get("high"), digits)},

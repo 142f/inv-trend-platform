@@ -17,6 +17,7 @@ class ExecutionConfig:
     volume_participation: float = 0.01
     lot_size: float = 1.0
     max_weight: float = 0.95
+    rebalance_deadband: float = 0.0
 
     def __post_init__(self) -> None:
         for key in ("initial_cash", "lot_size"):
@@ -29,6 +30,9 @@ class ExecutionConfig:
             finite(key, getattr(self, key), minimum=1e-12)
             if getattr(self, key) > 1:
                 raise ValueError(f"{key} must be <=1")
+        finite("rebalance_deadband", self.rebalance_deadband, minimum=0)
+        if self.rebalance_deadband >= 1:
+            raise ValueError("rebalance_deadband must be below 1")
         if type(self.delay_bars) is not int or self.delay_bars < 1:
             raise ValueError("at least one completed-bar execution delay is mandatory")
 
@@ -47,6 +51,8 @@ class CashBroker:
     Opening execution sees only current OPEN, prior completed volume and committed
     orders. Daily high/low/close/current-day total volume never influence that fill.
     Partial orders expire; next completed signal may request the remaining quantity.
+    Next-day gap fills keep the prior-close share target (conservative). Non-US markets
+    with limit-up/halt rules require an explicit tradability flag before extending scope.
     Cash and positions persist across walk-forward boundaries; no terminal liquidation.
     """
     def __init__(self, config: ExecutionConfig):
@@ -85,6 +91,10 @@ class CashBroker:
             desired = order.target_quantity - self.quantity
             if abs(desired) < self.config.lot_size * (1 - 1e-8):
                 continue
+            if self.config.rebalance_deadband > 0:
+                open_equity_for_band = self.cash + self.quantity * bar.open
+                if abs(desired) * bar.open < self.config.rebalance_deadband * open_equity_for_band:
+                    continue
             side = 1 if desired > 0 else -1
             price = bar.open * (1 + side * self.config.slippage_bps / 10000)
             requested = self._round(abs(desired))

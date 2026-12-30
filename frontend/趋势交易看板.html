@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>趋势雷达 · 三地市场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#162f41;font:14px/1.55 system-ui,"Microsoft YaHei";font-variant-numeric:tabular-nums}
+main{width:min(1500px,95%);margin:auto}header{background:#102e40;color:white;padding:26px 0 30px;border-top:4px solid #39c5b1}
+header main,nav,.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1{font-size:26px;margin:0 0 6px;letter-spacing:2px}header small{color:#a7c6d3}#status{color:#93e4d7}#status.bad{color:#ffd38a}
+button,input,select{font:inherit;cursor:pointer;border:1px solid #d8e2e6;border-radius:7px;background:white;color:inherit;padding:8px 14px}
+button:hover,button.on{background:#126c69;color:white;border-color:#126c69}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+article,section,details{background:white;border:1px solid #dfe7ea;border-radius:12px;overflow:hidden}
+article{padding:14px 20px;color:#55707e}strong{display:block;font-size:30px;color:#16384d}
+nav,.bar{padding:14px 17px}.bar{border-top:1px solid #eef2f4;color:#536f80;font-size:13px}
+.wrap{overflow:auto;max-height:61vh}table{border-spacing:0;width:100%;white-space:nowrap;text-align:right}
+th,td{padding:11px 13px;border-bottom:1px solid #e8eff2}th{background:#eaf0f3;color:#476373;position:sticky;top:0;z-index:2;cursor:pointer;font-weight:500}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;background:white;z-index:1}th:first-child{background:#eaf0f3;z-index:3}
+tr:hover td{background:#f2f9fa}td small{display:block;color:#708796;max-width:164px;overflow:hidden;text-overflow:ellipsis}
+.up{color:#b94433}.down{color:#08785e}em{font-style:normal;padding:4px 8px;border-radius:5px;background:#eef3f5}
+em.up{background:#fff0ea}em.down{background:#e4f6ef}details{margin:16px 0;padding:15px 20px;color:#456174}summary{cursor:pointer}
+a{color:#9ceada}svg{display:block}#empty{text-align:center;padding:30px}
+@media(max-width:750px){#cards{grid-template-columns:1fr 1fr;gap:8px}article{padding:10px}nav div{display:flex;flex-wrap:wrap;gap:4px}button,input,select{padding:7px}td small{max-width:94px}}
+</style>
+<header><main><div><h1>趋势雷达</h1><small>三地市场　 /　 日线趋势与异常监测</small></div><div><div id="status"></div><small id="clock"></small></div></main></header>
+<main><div id="cards"></div><section>
+<nav><div id="tabs"><button>潜在异常</button> <button>全部股票</button> <button>前天复盘</button></div>
+<div><select id="market" aria-label="市场"><option value="">全部市场</option><option value="A">A 股</option><option value="HK">港股</option><option value="US">美股</option></select>
+<input id="search" type="search" placeholder="代码、名称或判断" aria-label="搜索股票"><button id="refresh">刷新</button></div></nav>
+<div class="bar"><span id="info"></span><span>点击列名排序 · 横向滚动查看完整指标</span></div>
+<div class="wrap"><table><thead></thead><tbody></tbody></table><div id="empty" hidden>当前条件下没有匹配的股票</div></div></section>
+<details open><summary id="stats"></summary><p>以复盘日前已知的 5 个交易日后收盘方向检验。基础组为收盘突破前 20 日高点或跌破低点，确认组要求 EMA10、20、55 同向排列、量比 ≥ 1.5 且同向变动 ≥ 1 倍前日 ATR14。延续组要求次日收盘继续同向，从次日收盘起算。样本可重叠，未计成本。</p>
+<p>量比按前 20 日平均成交量计算。区间内量比 ≥ 1.5 且绝对变动 ≥ 1.5 ATR 单列观察。动态估算使用腾讯行情的当日累计量，盘中尚未收盘，信号可能变化。报价时间为交易所当地时间，可能延迟。收盘快照采用本地日线，缺失日期不补值。</p></details></main>
+<script>
+let data=__DATA__,mode=0,key='',direction=-1;
+const $=s=>document.querySelector(s),online=location.protocol!=='file:',tabs=[...document.querySelectorAll('#tabs button')];
+const cols=['代码','判断','收盘','涨跌幅','走势','量比','变动ATR','次日延续','依据','时间','来源','EMA10','EMA20','EMA55','前20日高','前20日低','前日ATR14'];
+const rank=r=>({'放量突破':1,'放量破位':1,'区间放量异动':2,'突破待确认':3,'破位待确认':3}[r.判断]||4);
+function chart(el,a){
+ if(!a.length)return;
+ const lo=Math.min(...a),hi=Math.max(...a),points=a.map((v,i)=>[i*96/(a.length-1||1),25-(v-lo)*23/(hi-lo||1)].join(',')).join(' ');
+ el.innerHTML='<svg width="98" height="28" aria-label="近30根日线"><polyline fill="none" stroke="'+(a.at(-1)>=a[0]?'#bc503c':'#09836c')+'" stroke-width="1.7" points="'+points+'"/></svg>';
+}
+function render(){
+ tabs[2].textContent='前天复盘 · '+data.target;
+ tabs.forEach((b,i)=>b.classList.toggle('on',mode===i));
+ const pool=data.rows.filter(r=>r.模式===+(mode===2)&&(!$('#market').value||r.市场===$('#market').value));
+ const alerts=pool.filter(r=>rank(r)<4);
+ $('#cards').innerHTML=['覆盖股票','潜在异常','向上突破','向下破位'].map((n,i)=>'<article>'+n+'<strong class="'+(['','','up','down'][i])+'">'+[pool.length,alerts.length,alerts.filter(r=>r.基础===1).length,alerts.filter(r=>r.基础===-1).length][i]+'</strong></article>').join('');
+ const term=$('#search').value.trim().toLowerCase();
+ const rows=(mode?pool:alerts).filter(r=>[r.代码,r.名称,r.判断].join(' ').toLowerCase().includes(term));
+ rows.sort((a,b)=>key?direction*String(a[key]).localeCompare(String(b[key]),'zh',{numeric:true}):rank(a)-rank(b)||b.量比-a.量比);
+ if(key&&typeof rows.find(r=>r[key]!=null)?.[key]==='number')rows.sort((a,b)=>a[key]==null?1:b[key]==null?-1:direction*(a[key]-b[key]));
+ $('#info').textContent='显示 '+rows.length+' 只　·　满足全部确认条件 '+rows.filter(r=>rank(r)===1).length+' 只';
+ $('#empty').hidden=!!rows.length;
+ $('thead').innerHTML='<tr>'+cols.map(c=>'<th>'+({走势:'30 日走势',收盘:'价格',时间:'行情时间'}[c]||c)+(key===c?(direction>0?' ↑':' ↓'):'')+'</th>').join('')+'</tr>';
+ const body=document.createDocumentFragment();
+ for(const r of rows){
+  const tr=document.createElement('tr');body.append(tr);
+  for(const c of cols){
+   const td=tr.insertCell(),v=r[c];
+   if(c==='走势'){chart(td,v);continue}
+   td.textContent=v==null?'—':typeof v==='number'?v.toFixed(2)+(c==='涨跌幅'?'%':''):v;
+   if(c==='代码'){td.textContent=r.市场+'  '+v;const name=document.createElement('small');name.textContent=name.title=r.名称;td.append(name)}
+   if(c==='涨跌幅'||c==='变动ATR')td.className=v>0?'up':v<0?'down':'';
+   if(c==='判断'){const e=document.createElement('em');e.textContent=v;e.className=r.基础>0?'up':r.基础<0?'down':'';td.replaceChildren(e)}
+  }
+ }
+ $('tbody').replaceChildren(body);
+ $('#stats').textContent='五日方向命中率　'+data.stats.join('　 /　 ');
+ $('#clock').textContent='北京时间 '+data.checked+' 检查 · 日线快照 '+data.snapshot;
+}
+tabs.forEach((b,i)=>b.onclick=()=>{mode=i;$('.wrap').scrollTop=0;render()});
+$('thead').onclick=e=>{let c=cols[e.target.cellIndex];if(!c||c==='走势')return;direction=c===key?-direction:-1;key=c;render()};
+$('#market').onchange=$('#search').oninput=render;
+async function refresh(){
+ const s=$('#status');
+ if(!online){s.innerHTML='离线副本 · 启动本地服务后 <a href="http://127.0.0.1:8876/">打开动态看板</a>';return}
+ try{
+ const res=await fetch('/data',{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!res.ok)throw Error();
+ const next=await res.json();if(next.checked!==data.checked){data=next;render()}
+ const stale=Date.now()-Date.parse(data.checked.replace(' ','T')+'+08:00')>90000;
+ s.className=stale||data.fetched<data.rows.length/2?'bad':'';
+ s.textContent=stale?'更新延迟 · 保留上次结果':'每 30 秒采集 · 腾讯行情 '+data.fetched+' / '+data.rows.length/2+' 只';
+ }catch{s.className='bad';s.textContent='连接中断 · 保留上次结果，自动重试'}
+}
+$('#refresh').onclick=()=>online?refresh():location.reload();render();refresh();if(online)setInterval(refresh,5000);
+</script></html>

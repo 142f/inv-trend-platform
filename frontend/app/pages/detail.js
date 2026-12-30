@@ -5,9 +5,11 @@ import { currencyOf, formatDateTime, formatPercent, formatPrice, formatSigned, m
 import { h } from "../core/dom.js";
 import { rangePosition } from "../charts/sparkline.js";
 import { renderDataStrip } from "../components/data-strip.js";
+import { renderDecisionCard } from "../components/decision-card.js";
 import { renderIndicatorSection } from "../components/indicator-groups.js";
 import { renderSparkline } from "../components/sparkline.js";
 import { renderErrorBox } from "../components/states.js";
+import { renderValuationPanel } from "../components/valuation-panel.js";
 import { isInWatchlist, toggleAndPersist } from "../core/watchlist-actions.js";
 
 function statGrid(stats) {
@@ -17,16 +19,19 @@ function statGrid(stats) {
   )));
 }
 
-function rangeBlock(range, digits) {
+function rangeBlock(range, digits, label = "52 周位置") {
   return h("div", { class: "range" },
     h("div", { class: "range__head" },
-      h("span", { text: "52 周位置" }),
+      h("span", { text: label }),
       h("span", { class: "num", text: range ? `${range.position.toFixed(1)}%` : NULL_TEXT }),
     ),
     h("div", {
-      class: "range__track", role: "meter", "aria-label": "52 周位置",
+      class: "range__track", role: "meter", "aria-label": label,
       "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": range ? Math.round(range.position) : null,
-    }, h("i", { class: "range__cursor", style: `left:${range ? range.position.toFixed(1) : 0}%` })),
+    },
+      range ? h("i", { class: "range__fill", style: `width:${range.position.toFixed(1)}%` }) : null,
+      range ? h("i", { class: "range__cursor", style: `left:${range.position.toFixed(1)}%` }) : null,
+    ),
     h("div", { class: "range__labels muted" },
       h("span", { text: range ? `低 ${formatPrice(range.low, digits)}` : `低 ${NULL_TEXT}` }),
       h("span", { text: range ? `高 ${formatPrice(range.high, digits)}` : `高 ${NULL_TEXT}` }),
@@ -34,26 +39,45 @@ function rangeBlock(range, digits) {
   );
 }
 
-function trendCaption(closes) {
+function trendCaption(closes, digits = 2) {
   const valid = (closes ?? []).filter((value) => Number.isFinite(Number(value)));
-  if (valid.length < 2) return `近 60 日：${NULL_TEXT}`;
+  if (valid.length < 2) return `近 ${valid.length || 0} 日：${NULL_TEXT}`;
   const diff = valid.at(-1) - valid[0];
   const word = diff > 0 ? "上行" : diff < 0 ? "下行" : "持平";
-  return `近 60 日${word}（首 ${formatPrice(valid[0])} → 末 ${formatPrice(valid.at(-1))}）`;
+  return `近 ${valid.length} 日${word}（首 ${formatPrice(valid[0], digits)} → 末 ${formatPrice(valid.at(-1), digits)}）`;
 }
 
-export async function renderDetail(mount, { params, meta, watchlist, setWatchlist, announce }) {
+export async function renderDetail(mount, { params, meta, watchlist, setWatchlist, announce, registerCleanup }) {
   const page = h("div", { class: "page page--detail" });
   mount.replaceChildren(page);
   const { market, symbol } = params;
-  // 三路请求并行：任一失败只影响对应区块，失败处显性报错而不静默留空。
-  const [quoteResult, indicatorResult, klineResult] = await Promise.allSettled([
-    api.quote(market, symbol),
-    api.indicators(market, symbol),
-    api.kline(market, symbol, { limit: 252 }),
+  const controller = new AbortController();
+  let disposed = false;
+  registerCleanup?.(() => {
+    disposed = true;
+    controller.abort();
+  });
+  page.append(
+    h("section", { class: "card" },
+      h("div", { class: "card__title" }, h("h1", { text: `${symbol} · ${marketLabel(market)}` }), h("a", { class: "btn btn--ghost", href: "#/overview", text: "返回总览" })),
+      h("p", { class: "muted", role: "status", text: "正在加载标的数据…" }),
+    ),
+  );
+  // 五路请求并行：任一失败只影响对应区块，失败处显性报错而不静默留空。
+  const [quoteResult, indicatorResult, klineResult, decisionResult, valuationResult] = await Promise.allSettled([
+    api.quote(market, symbol, { signal: controller.signal }),
+    api.indicators(market, symbol, { signal: controller.signal }),
+    api.kline(market, symbol, { limit: 252 }, { signal: controller.signal }),
+    api.decision(market, symbol, { signal: controller.signal }),
+    api.fundamentals(market, symbol, { signal: controller.signal }),
   ]);
+  if (disposed) return;
+  page.replaceChildren();
   if (quoteResult.status === "rejected") {
-    page.append(renderErrorBox(quoteResult.reason.message, { title: `标的 ${symbol} 加载失败` }));
+    page.append(renderErrorBox(quoteResult.reason.message, {
+      title: `标的 ${symbol} 加载失败`,
+      onRetry: () => renderDetail(mount, { params, meta, watchlist, setWatchlist, announce, registerCleanup }),
+    }));
     return;
   }
   const payload = quoteResult.value;
@@ -90,6 +114,7 @@ export async function renderDetail(mount, { params, meta, watchlist, setWatchlis
         h("span", { class: `num ${cls}`, text: `${trendArrow(q.change_pct)} ${formatSigned(q.change, digits)}` }),
         h("span", { class: `num ${cls}`, text: formatPercent(q.change_pct) }),
       ),
+      rangeBlock(rangePosition([q.close], [q.high], [q.low]), digits, "日内位置"),
     ),
     h("div", { class: "card__actions" },
       watchButton,
@@ -105,6 +130,24 @@ export async function renderDetail(mount, { params, meta, watchlist, setWatchlis
   }));
 
   const closes = payload.recent_closes ?? [];
+  const validCloseCount = closes.filter((value) => Number.isFinite(Number(value))).length;
+
+  // L1.5 决策卡：结论先行，就在价格头下面；失败时显性说明而不是静默省略
+  page.append(decisionResult.status === "fulfilled"
+    ? renderDecisionCard(decisionResult.value)
+    : h("section", { class: "card" },
+      h("div", { class: "card__title" }, h("h2", { text: "决策卡：现在该做什么" })),
+      renderErrorBox(decisionResult.reason.message, { title: "决策结论加载失败（不给结论，而不是默认看多）" }),
+    ));
+
+  // 信息面：估值与基本面（美股走 SEC，A/H 股显式标注缺口）
+  page.append(valuationResult.status === "fulfilled"
+    ? renderValuationPanel(valuationResult.value)
+    : h("section", { class: "card" },
+      h("div", { class: "card__title" }, h("h2", { text: "估值与基本面" })),
+      renderErrorBox(valuationResult.reason.message, { title: "基本面加载失败" }),
+    ));
+
   const statsCard = h("section", { class: "card" },
     h("div", { class: "card__title" }, h("h2", { text: "关键指标" }), h("span", { class: "chip", text: payload.source ?? "来源未知" })),
     statGrid(payload.stats ?? []),
@@ -115,8 +158,8 @@ export async function renderDetail(mount, { params, meta, watchlist, setWatchlis
     statsCard.append(renderErrorBox(klineResult.reason.message, { title: "K 线数据加载失败（52 周位置与复权口径不可用）" }));
   }
   statsCard.append(h("div", { class: "spark-wide" },
-    h("span", { class: "muted", text: trendCaption(closes) }),
-    renderSparkline(closes, { width: 320, height: 72, label: "近 60 日收盘走势" }),
+    h("span", { class: "muted", text: trendCaption(closes, digits) }),
+    renderSparkline(closes, { width: 320, height: 72, label: `近 ${validCloseCount || 0} 日收盘走势` }),
   ));
   page.append(statsCard);
 

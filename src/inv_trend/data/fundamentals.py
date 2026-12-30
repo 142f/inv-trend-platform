@@ -239,7 +239,7 @@ class SecEdgarClient:
         gaps: list[dict[str, Any]] = []
         for symbol in symbols:
             ticker = str(symbol).strip().upper()
-            cik = mapping.get(ticker)
+            cik = mapping.get(ticker) or mapping.get(ticker.replace(".", "-"))
             if not cik:
                 gaps.append({"symbol": ticker, "reason": "SEC company_tickers 未找到 CIK"})
                 continue

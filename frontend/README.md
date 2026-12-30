@@ -20,15 +20,14 @@ tests/                  node --test 用例 + dom-shim.mjs
 
 ## 页面与路由
 
-| 路由 | 页面 | 关键能力 |
-| --- | --- | --- |
-| `#/overview` | 行情总览 | 指数卡片（振幅/成交额/近 5 日走势）、全市场行情表（排序/筛选/数据条）、数据条 |
-| `#/stock/<market>/<symbol>` | 个股详情 | 报价头、关键指标、52 周位置、近 60 日走势、指标分组通过率、趋势评分刻度条、数据缺口 |
-| `#/kline/<market>/<symbol>` | K 线与指标 | 周期、叠加指标、图例开关、十字光标读数、缺口色带 |
-| `#/watchlist` | 自选股 | 分组、拖拽/按钮排序、批量删除、相对强弱 |
-| `#/search?q=` | 搜索 | 命中高亮、市场与最近价、关键字同步到链接 |
+前端已收敛为**两个工作台**（Tab 切换），旧路由保留兼容：
 
-视图状态同步到 hash query（`market/sort/dir`、`period/ind`、`group`、`q`、`theme`），并写入 `行情终端:v2:<页面>:<项>`。
+| 工作台 | 路由 | Tab | 关键能力 |
+| --- | --- | --- | --- |
+| 市场工作台 `pages/market-hub.js` | `#/overview`、`#/watchlist`、`#/search`，可带 `?tab=` | 行情总览 / 自选股 / 搜索 | 涨跌家数（随市场筛选）、指数卡片（振幅/成交额/近 5 日走势）、全市场行情表（窗口化渲染）、自选分组与相对强弱、搜索高亮 |
+| 个股工作台 `pages/stock-hub.js` | `#/stock/<market>/<symbol>`（旧 `#/detail/<market>/<symbol>` 兼容）、`#/kline/<market>/<symbol>`，可带 `?tab=` | 综合详情 / K 线与指标 | 报价头与日内位置、关键指标、52 周位置、指标分组通过率、趋势评分、K 线周期与叠加指标、图例开关、十字光标读数、缺口色带 |
+
+视图状态同步到 hash query（`market/sort/dir`、`period/ind`、`group`、`q`、`theme`、`tab`），并写入 `行情终端:v2:<页面>:<项>`。
 
 ## 约定
 
@@ -42,7 +41,8 @@ tests/                  node --test 用例 + dom-shim.mjs
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn inv_trend.webapi.app:app --host 127.0.0.1 --port 8021
-node --test frontend/tests/
+# Node 22 不再支持把目录直接当作模块入口，用显式文件列表（跨平台可用 npm script）
+node --test (Get-ChildItem frontend/tests -Filter *.test.mjs | ForEach-Object FullName)
 ```
 
 浏览器要求：支持 ES Modules、CSS `color-mix()`、`backdrop-filter`、`ResizeObserver`（Chrome/Edge 111+、Safari 16.4+）。

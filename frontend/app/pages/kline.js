@@ -64,7 +64,11 @@ export async function renderKline(mount, { params, chartState, setChartState, qu
   page.append(h("section", { class: "card" },
     h("div", { class: "card__title" },
       h("h1", { text: `${params.symbol} · ${marketLabel(params.market)} K 线` }),
-      h("span", { class: "card__actions" }, periodSeg, indicatorSeg),
+      h("span", { class: "card__actions" },
+        h("div", { class: "seg-group" }, h("span", { class: "seg-group__label", text: "周期" }), periodSeg),
+        h("div", { class: "seg-group" }, h("span", { class: "seg-group__label", text: "指标" }), indicatorSeg),
+        h("a", { class: "btn btn--ghost", href: `#/stock/${params.market}/${encodeURIComponent(params.symbol)}`, text: "返回详情" }),
+      ),
     ),
     summary,
     readout,
@@ -73,8 +77,19 @@ export async function renderKline(mount, { params, chartState, setChartState, qu
   ));
 
   let chartHandle = null;
-  // 离开路由时销毁图表实例，避免 canvas 与监听器泄漏
-  registerCleanup?.(() => { chartHandle?.destroy?.(); chartHandle = null; });
+  let loadSeq = 0;
+  let activeController = null;
+  let cachedPayload = null;
+  let disposed = false;
+  // 离开路由时取消请求并销毁图表实例，避免异步回写与 canvas/监听器泄漏
+  registerCleanup?.(() => {
+    disposed = true;
+    loadSeq += 1;
+    activeController?.abort();
+    activeController = null;
+    chartHandle?.destroy?.();
+    chartHandle = null;
+  });
   const paintReadout = (index) => {
     const data = chartHandle?.model ? readoutFromModel(chartHandle.model, index) : null;
     if (!data) {
@@ -103,19 +118,31 @@ export async function renderKline(mount, { params, chartState, setChartState, qu
     writePref("kline", "legend", selected);
   };
 
-  async function load() {
+  async function load({ forceRefresh = false } = {}) {
+    const seq = ++loadSeq;
     setChartState?.({ period: state.period, indicators: [...state.indicators] });
     writePref("kline", "period", state.period);
     writePref("kline", "indicators", state.indicators);
     replaceQuery({ period: state.period, ind: state.indicators.join(",") });
-    summary.textContent = "加载中…";
+    if (forceRefresh) cachedPayload = null;
+    summary.textContent = cachedPayload ? summary.textContent : "加载中…";
     gapNote.textContent = "";
     const startedAt = markStart("kline:load");
     try {
       const days = PERIODS.find((period) => period.key === state.period)?.days ?? null;
-      const payload = await api.kline(params.market, params.symbol, { limit: KLINE_LIMIT });
+      let payload = cachedPayload;
+      if (!payload) {
+        activeController?.abort();
+        activeController = new AbortController();
+        payload = await api.kline(params.market, params.symbol, { limit: KLINE_LIMIT }, { signal: activeController.signal });
+        if (disposed || seq !== loadSeq) return;
+        cachedPayload = payload;
+      }
       const bars = payload.bars ?? [];
-      summary.textContent = `${payload.adjust ?? "复权口径未知"} · 共 ${bars.length} 根 · 源 ${payload.source ?? "未知"} · 最新 ${bars.at(-1)?.date ?? "—"}`;
+      // 摘要必须用「当前周期可见根数」，否则会拿全量根数冒充窗口内根数
+      const viewCount = days ? Math.min(days, bars.length) : bars.length;
+      const countText = viewCount === bars.length ? `共 ${bars.length} 根` : `显示 ${viewCount} 根（全量 ${bars.length} 根）`;
+      summary.textContent = `${payload.adjust ?? "复权口径未知"} · ${countText} · 源 ${payload.source ?? "未知"} · 最新 ${bars.at(-1)?.date ?? "—"}`;
       const next = { bars, indicators: state.indicators, days, legendSelected };
       if (!bars.length) {
         chartHandle?.destroy?.();
@@ -127,6 +154,7 @@ export async function renderKline(mount, { params, chartState, setChartState, qu
         chartHandle?.destroy?.();
         chartHandle = await mountKlineChart(chartHost, { ...next, onPointer: paintReadout, onLegendChange });
       }
+      if (disposed || seq !== loadSeq) return;
       markEnd("kline:load", startedAt);
       // 读数下标必须相对「按周期切片后」的模型，否则默认周期下取不到最后一根
       paintReadout(chartHandle?.model ? chartHandle.model.bars.length - 1 : -1);
@@ -136,10 +164,11 @@ export async function renderKline(mount, { params, chartState, setChartState, qu
         : "";
       announce?.(`K 线已加载，共 ${bars.length} 根`);
     } catch (error) {
+      if (disposed || seq !== loadSeq) return;
       markEnd("kline:load", startedAt);
       chartHandle?.destroy?.();
       chartHandle = null;
-      chartHost.replaceChildren(renderErrorBox(error.message, { title: "K 线加载失败", onRetry: load }));
+      chartHost.replaceChildren(renderErrorBox(error.message, { title: "K 线加载失败", onRetry: () => load({ forceRefresh: true }) }));
       summary.textContent = "加载失败：" + error.message;
       paintReadout(-1);
       announce?.(`K 线加载失败：${error.message}`);

@@ -81,9 +81,33 @@ test("http: 超时归一到 HttpError", async () => {
   await assert.rejects(() => http.requestJson("/meta", { fetchImpl, retries: 0, timeoutMs: 10 }), /超时/);
 });
 
+test("http: 外部取消立即失败且不重试", async () => {
+  let calls = 0;
+  const controller = new AbortController();
+  const fetchImpl = async (_url, init) => {
+    calls += 1;
+    controller.abort();
+    if (init.signal.aborted) {
+      const error = new Error("aborted");
+      error.name = "AbortError";
+      throw error;
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  await assert.rejects(
+    () => http.requestJson("/meta", { fetchImpl, retries: 2, signal: controller.signal }),
+    /取消/,
+  );
+  assert.equal(calls, 1);
+});
+
 test("http: api 门面覆盖全部端点", () => {
   const names = Object.keys(http.api).sort();
-  assert.deepEqual(names, ["indicators", "kline", "meta", "quote", "quotes", "search"]);
+  assert.deepEqual(names, [
+    "chinextDividendRatio", "cockpitBootstrap", "decision", "decisionSummary", "fundamentals",
+    "indicators", "kline", "meta", "opsEvents", "opsHealth", "portfolio", "positions",
+    "quote", "quotes", "search", "strategies", "strategy", "strategyEvaluate",
+  ]);
 });
 
 test("watchlist: 去重、上限、增删与持久化", () => {
@@ -128,6 +152,26 @@ test("router: parseHash / matchRoute / toHash 往返", () => {
   assert.equal(router.toHash("kline", { market: "A", symbol: "600519" }), "#/kline/A/600519");
   assert.equal(router.toHash("search", {}, { q: "茅台" }), "#/search?q=%E8%8C%85%E5%8F%B0");
   assert.equal(router.toHash("unknown"), "#/overview");
+});
+
+test("router: 旧 #/detail 深链兼容、畸形编码不抛错、保留字符可往返", () => {
+  // 旧文档/书签使用 #/detail/<market>/<symbol>，必须仍进入个股工作台
+  const legacy = router.matchRoute(router.parseHash("#/detail/A/600519").segments, router.ROUTE_TABLE);
+  assert.equal(legacy.name, "detail");
+  assert.deepEqual(legacy.params, { market: "A", symbol: "600519" });
+
+  // 畸形百分号编码不能抛 URIError，原文保留即可
+  const broken = router.parseHash("#/stock/A/%zz");
+  assert.deepEqual(broken.segments, ["stock", "A", "%zz"]);
+
+  // 含保留字符的 symbol：解码→回写必须重新编码，否则 / 会被当成路径分隔符
+  const win = { location: { hash: "#/stock/A/600519%2FTEST?tab=detail" }, history: { replaceState: (_s, _t, url) => { win.location.hash = url; } } };
+  const next = router.replaceQuery({ tab: "kline" }, win);
+  assert.equal(next, "#/stock/A/600519%2FTEST?tab=kline");
+  assert.deepEqual(router.parseHash(next).segments, ["stock", "A", "600519/TEST"]);
+
+  // toHash 同样必须编码
+  assert.equal(router.toHash("detail", { market: "A", symbol: "600519/TEST" }), "#/stock/A/600519%2FTEST");
 });
 
 test("router: createRouter 解析默认路由并响应 hashchange", () => {
@@ -286,4 +330,17 @@ test("router: replaceQuery 合并/删除参数并走 replaceState（不触发 ha
   assert.equal(router.replaceQuery({ market: undefined }, win), "#/overview?theme=dark");
   assert.equal(router.replaceQuery({ q: "茅台" }, { location: { hash: "#/search" } }), "#/search?q=%E8%8C%85%E5%8F%B0");
   assert.deepEqual(calls, ["#/overview?theme=dark&market=A&sort=close", "#/overview?theme=dark"]);
+});
+
+test("http: api 封装正确透传 AbortSignal 选项", async () => {
+  const controller = new AbortController();
+  let seenSignal = null;
+  const fetchImpl = async (_url, init) => {
+    seenSignal = init.signal;
+    return { ok: true, json: async () => ({ rows: [] }) };
+  };
+  await http.api.search("AAPL", 10, { fetchImpl, signal: controller.signal });
+  assert.ok(seenSignal instanceof AbortSignal);
+  await http.api.kline("US", "AAPL", { limit: 60 }, { fetchImpl, signal: controller.signal });
+  assert.ok(seenSignal instanceof AbortSignal);
 });

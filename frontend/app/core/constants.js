@@ -6,6 +6,8 @@ export const ROUTES = Object.freeze({
   KLINE: "#/kline",
   WATCHLIST: "#/watchlist",
   SEARCH: "#/search",
+  /** 单页工作台：所有面板在一个页面里，深链形如 #/cockpit?focus=symbol.kline&market=US&symbol=AAPL */
+  COCKPIT: "#/cockpit",
 });
 export const MARKETS = Object.freeze({
   A: { key: "A", label: "A 股", tz: "Asia/Shanghai", currency: "CNY" },

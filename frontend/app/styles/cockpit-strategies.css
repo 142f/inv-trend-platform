@@ -1,0 +1,84 @@
+/* 工作台策略面板样式：策略卡片与参数区。
+   只覆盖策略面板自身的类（cp-strategy-*），不改动内核/原生面板样式。
+   颜色与间距优先复用 tokens.css；旧变量名（--fg-muted）做降级。 */
+
+.cp-strategy { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+
+.cp-strategy-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.cp-strategy-head__title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.cp-strategy-head__name { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-strategy-head__id { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-xs); color: var(--text-muted, var(--fg-muted, #8b98a9)); white-space: nowrap; }
+
+.cp-pill--ok { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+/* 参数区：自适应列宽，避免标签换行把面板撑高；窄面板自动降为 2 列/1 列 */
+.cp-strategy-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px var(--sp-2);
+  margin: 0;
+}
+.cp-strategy-param { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-xs); color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-param__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-strategy-param input,
+.cp-strategy-param select,
+.cp-strategy-param__control {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: inherit;
+  font-size: var(--fs-xs);
+}
+.cp-strategy-param__control:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.cp-strategy-body { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+
+/* 结论行 */
+.cp-strategy-conclusion { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; }
+.cp-strategy-conclusion__arrow { font-weight: 700; line-height: 1.5; }
+.cp-strategy-conclusion--up .cp-strategy-conclusion__arrow { color: var(--up); }
+.cp-strategy-conclusion--down .cp-strategy-conclusion__arrow { color: var(--down); }
+.cp-strategy-conclusion--flat .cp-strategy-conclusion__arrow { color: var(--flat); }
+.cp-strategy-conclusion__headline { min-width: 0; }
+
+/* 仓位提示 */
+.cp-strategy-position__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--sp-2); }
+.cp-strategy-position__item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-strategy-position__label { font-size: var(--fs-xs); color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-position__value { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.cp-strategy-position__basis { font-size: var(--fs-xs); line-height: 1.5; color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-na { display: inline-flex; align-items: baseline; gap: 4px; }
+.cp-strategy-na__note { font-size: var(--fs-xxs, 11px); color: var(--warn); }
+
+/* 证据列表 */
+.cp-strategy-evidence-block { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-strategy-evidence { margin: 0; padding-left: 18px; font-size: var(--fs-xs); line-height: 1.6; color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-evidence li { margin-bottom: 2px; }
+.cp-strategy-evidence__more { font-size: var(--fs-xs); color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-evidence__more summary { cursor: pointer; color: var(--accent); }
+.cp-strategy-evidence__more ul { margin: var(--sp-1) 0 0; padding-left: 18px; }
+
+/* 净值曲线 */
+.cp-strategy-series { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.cp-strategy-series__item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-strategy-series__label { font-size: var(--fs-xs); color: var(--text-muted, var(--fg-muted, #8b98a9)); }
+.cp-strategy-series svg { display: block; width: 100%; height: 64px; }
+
+/* 非 ok 状态：只展示原因，不出现指标数字 */
+.cp-strategy-reason { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-2); background: var(--bg-raised); display: flex; flex-direction: column; gap: 4px; }
+.cp-strategy-reason--unavailable,
+.cp-strategy-reason--insufficient_data { border-color: var(--warn); background: var(--warn-soft); }
+.cp-strategy-reason--error { border-color: var(--down); background: var(--down-soft); }
+.cp-strategy-reason__title { font-size: var(--fs-sm); font-weight: 600; }
+.cp-strategy-reason__text { font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+
+/* 契约不符 */
+.cp-strategy-contract { border: 1px solid var(--down); border-radius: var(--radius-sm); padding: var(--sp-2); background: var(--down-soft); }
+.cp-strategy-contract__title { font-weight: 700; font-size: var(--fs-sm); color: var(--down); margin-bottom: var(--sp-1); }
+.cp-strategy-contract__list { margin: 0; padding-left: 18px; font-size: var(--fs-xs); line-height: 1.6; }
+
+.cp-strategy-hint { font-size: var(--fs-sm); }
+.cp-strategy-compute { font-size: var(--fs-xxs, 11px); color: var(--text-muted, var(--fg-muted, #8b98a9)); margin-top: var(--sp-1); }

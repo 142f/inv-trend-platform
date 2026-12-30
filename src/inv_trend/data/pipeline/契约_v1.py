@@ -92,6 +92,7 @@ class TransformOutcome:
     inherited_research_only: bool = False
     config_hash: str = ""
     metadata_hash: str = ""
+    existing_curated: "pd.DataFrame | None" = None
 
 
 @dataclass(frozen=True)

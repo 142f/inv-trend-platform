@@ -1,0 +1,143 @@
+id: 加密前10_20261224
+as_of: 2026-12-24T12:09:00Z
+source: coinmarketcap (primary) / coingecko (cross-check)
+research_only: true
+notes:
+  - 含总市值前 10（含稳定币 USDT、USDC）及剔除稳定币替补（LEO、DOGE）共 12 条。
+  - CoinGecko 主榜将 Figure Heloc (FIGR_HELOC, $29.44B) 列为 #8，CoinMarketCap 列为 #3962；本池按主流加密资产口径采用 CMC 排名并保留 CG 排名对照。
+  - HYPE 流通市值 CMC 为 $17.36B、CG 为 $16.38B（差约 5.6%）；ZEC 在 OKX 已于 2025-11-24 重新上线现货并有永续合约（地区受限，欧盟 AMLR 隐私币禁令预计 2027-07 生效）。
+members:
+  - symbol: BTC
+    name: Bitcoin
+    instId: BTC-USDT-SWAP
+    market_cap_rank_cmc: 1
+    market_cap_rank_cg: 1
+    category: L1 / Store of Value
+    is_stablecoin: false
+    price_usd_cmc: 48180.71
+    change_24h_pct_cmc: 2.24
+    market_cap_usd_b_cmc: 969.84
+    okx_status: spot_and_perp
+  - symbol: ETH
+    name: Ethereum
+    instId: ETH-USDT-SWAP
+    market_cap_rank_cmc: 2
+    market_cap_rank_cg: 2
+    category: L1 / Smart Contracts
+    is_stablecoin: false
+    price_usd_cmc: 1567.54
+    change_24h_pct_cmc: 3.24
+    market_cap_usd_b_cmc: 191.76
+    okx_status: spot_and_perp
+  - symbol: USDT
+    name: Tether USDt
+    instId: null
+    market_cap_rank_cmc: 3
+    market_cap_rank_cg: 3
+    category: Stablecoin
+    is_stablecoin: true
+    price_usd_cmc: 0.9989
+    change_24h_pct_cmc: 0.02
+    market_cap_usd_b_cmc: 169.75
+    okx_status: quote_currency
+  - symbol: USDC
+    name: USDC
+    instId: USDC-USDT
+    market_cap_rank_cmc: 4
+    market_cap_rank_cg: 4
+    category: Stablecoin
+    is_stablecoin: true
+    price_usd_cmc: 0.9997
+    change_24h_pct_cmc: 0.00
+    market_cap_usd_b_cmc: 68.68
+    okx_status: spot_only_verified
+  - symbol: BNB
+    name: BNB
+    instId: BNB-USDT-SWAP
+    market_cap_rank_cmc: 5
+    market_cap_rank_cg: 5
+    category: Exchange Token / L1
+    is_stablecoin: false
+    price_usd_cmc: 462.49
+    change_24h_pct_cmc: 2.73
+    market_cap_usd_b_cmc: 60.82
+    okx_status: spot_and_perp
+  - symbol: XRP
+    name: XRP
+    instId: XRP-USDT-SWAP
+    market_cap_rank_cmc: 6
+    market_cap_rank_cg: 6
+    category: Payments / L1
+    is_stablecoin: false
+    price_usd_cmc: 0.7886
+    change_24h_pct_cmc: 2.42
+    market_cap_usd_b_cmc: 50.27
+    okx_status: spot_and_perp
+  - symbol: SOL
+    name: Solana
+    instId: SOL-USDT-SWAP
+    market_cap_rank_cmc: 7
+    market_cap_rank_cg: 7
+    category: L1 / Smart Contracts
+    is_stablecoin: false
+    price_usd_cmc: 60.35
+    change_24h_pct_cmc: 2.47
+    market_cap_usd_b_cmc: 36.00
+    okx_status: spot_and_perp
+  - symbol: TRX
+    name: TRON
+    instId: TRX-USDT-SWAP
+    market_cap_rank_cmc: 8
+    market_cap_rank_cg: 9
+    category: L1 / Stablecoin Settlement
+    is_stablecoin: false
+    price_usd_cmc: 0.2855
+    change_24h_pct_cmc: 0.68
+    market_cap_usd_b_cmc: 27.15
+    okx_status: spot_and_perp
+  - symbol: HYPE
+    name: Hyperliquid
+    instId: HYPE-USDT-SWAP
+    market_cap_rank_cmc: 9
+    market_cap_rank_cg: 10
+    category: Perp DEX / L1
+    is_stablecoin: false
+    price_usd_cmc: 69.49
+    change_24h_pct_cmc: 4.84
+    market_cap_usd_b_cmc: 17.36
+    okx_status: spot_and_perp
+  - symbol: ZEC
+    name: Zcash
+    instId: ZEC-USDT-SWAP
+    market_cap_rank_cmc: 10
+    market_cap_rank_cg: 11
+    category: Privacy Coin / L1
+    is_stablecoin: false
+    price_usd_cmc: 741.36
+    change_24h_pct_cmc: 4.12
+    market_cap_usd_b_cmc: 12.62
+    okx_status: spot_and_perp_regional_limit
+  - symbol: LEO
+    name: UNUS SED LEO
+    instId: LEO-USDT
+    market_cap_rank_cmc: 11
+    market_cap_rank_cg: 12
+    category: Exchange Token (Bitfinex)
+    is_stablecoin: false
+    non_stablecoin_rank: 9
+    price_usd_cmc: 8.84
+    change_24h_pct_cmc: -0.54
+    market_cap_usd_b_cmc: 8.13
+    okx_status: spot_verified_perp_unverified
+  - symbol: DOGE
+    name: Dogecoin
+    instId: DOGE-USDT-SWAP
+    market_cap_rank_cmc: 12
+    market_cap_rank_cg: 13
+    category: Meme / Payments
+    is_stablecoin: false
+    non_stablecoin_rank: 10
+    price_usd_cmc: 0.05039
+    change_24h_pct_cmc: 1.25
+    market_cap_usd_b_cmc: 7.92
+    okx_status: spot_and_perp

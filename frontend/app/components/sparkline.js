@@ -15,6 +15,15 @@ export function renderSparkline(values, { width = 32, height = 16, label = "迷�
     host.setAttribute("aria-label", `${label}：数据不足`);
     return host;
   }
-  host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${model.d}" vector-effect="non-scaling-stroke"/></svg>`;
+  const areaSvg = model.areaD && PATH_GUARD.test(model.areaD)
+    ? `<path class="spark__area" d="${model.areaD}" />`
+    : "";
+  const midSvg = height >= 60
+    ? `<line x1="0" y1="${(height / 2).toFixed(2)}" x2="${width}" y2="${(height / 2).toFixed(2)}" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="3 3" />`
+    : "";
+  const dotSvg = model.lastPoint
+    ? `<circle class="spark__dot" cx="${model.lastPoint.x.toFixed(2)}" cy="${model.lastPoint.y.toFixed(2)}" r="2" />`
+    : "";
+  host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${midSvg}${areaSvg}<path class="spark__line" d="${model.d}" vector-effect="non-scaling-stroke"/>${dotSvg}</svg>`;
   return host;
 }

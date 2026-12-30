@@ -172,6 +172,11 @@ test("renderQuoteTable: 有布局信息时只渲染可见窗口并用占位行�
 test("freshnessState: 最新/滞后/缺失三种态", () => {
   assert.equal(badge.freshnessState({ as_of: "2026-11-17", expected_trading_day: "2026-11-17" }).tone, "fresh");
   assert.equal(badge.freshnessState({ as_of: "2026-11-14", expected_trading_day: "2026-11-17" }).tone, "stale");
+  // API 下发的 live 期望交易日优先：周末读取两天前的快照不能仍显示「最新」
+  const stale = badge.freshnessState({ as_of: "2026-12-24", expected_trading_day: "2026-12-24", expected_trading_day_live: "2026-12-25" });
+  assert.equal(stale.tone, "stale");
+  assert.ok(stale.text.includes("滞后"));
+  assert.ok(stale.detail.includes("2026-12-25"));
   assert.equal(badge.freshnessState(null).tone, "stale");
   assert.equal(badge.freshnessState(null).text, "无数据");
 });
@@ -209,7 +214,8 @@ test("renderDataStrip: 来源/口径/截止集中一处，缺口与说明可见"
 
 test("renderSparkline: 有数据输出 path，数据不足显式占位", () => {
   const ok = sparkline.renderSparkline([1, 2, 3], { label: "近 5 日走势" });
-  assert.ok(ok.innerHTML.includes('<path d="M'));
+  // path 允许带 class 等属性，只要求存在合法的 d 指令
+  assert.ok(/<path[^>]*\sd="M/.test(ok.innerHTML));
   assert.ok(ok.innerHTML.includes('vector-effect="non-scaling-stroke"'));
   assert.equal(ok.getAttribute("aria-label"), "近 5 日走势");
   const empty = sparkline.renderSparkline([1], { label: "近 5 日走势" });
@@ -273,11 +279,13 @@ test("states: 加载/空/异常三态互不复用", () => {
 
 test("renderHeader: 导航项与 aria-current", () => {
   const node = header.renderHeader({ current: "#/watchlist", theme: "dark", onToggleTheme: () => {} });
-  const links = node.findAll((n) => n.tagName === "A").map((n) => ({ href: n.getAttribute("href"), current: n.getAttribute("aria-current") }));
-  assert.equal(links.length, 3);
-  assert.equal(links[1].href, "#/watchlist");
-  assert.equal(links[1].current, "page");
-  assert.equal(links[0].current, null);
+  const nav = node.find((n) => n.tagName === "NAV");
+  const links = nav.findAll((n) => n.tagName === "A").map((n) => ({ href: n.getAttribute("href"), current: n.getAttribute("aria-current") }));
+  // 导航有两项：单页工作台 + 市场工作台（后者覆盖 overview/watchlist/search 三个旧路由）
+  assert.equal(links.length, 2);
+  assert.deepEqual(links.map((link) => link.href), ["#/cockpit", "#/overview"]);
+  assert.equal(links[0].current, null, "自选页不该高亮工作台");
+  assert.equal(links[1].current, "page", "自选页仍属「市场工作台」这一组");
 });
 
 test("applyTheme: 写入 dataset 并持久化到版本化键，非法值回落 dark", () => {

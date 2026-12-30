@@ -10,17 +10,30 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pandas as pd
 
 from inv_trend.application.backtest.metrics import performance_metrics
+from inv_trend.core.成本口径_v1 import load_cost_model
 from inv_trend.core.strategy.daily.strategy_checks import (
     analyze_prepared_strategy_checks,
     prepare_daily_strategy_checks,
     turtle_entry_periods,
 )
+
+
+def _default_commission_bps() -> float:
+    """面板回测默认佣金率：单一真源 config/成本口径_v1.json（当前 10.0bps）。"""
+
+    return load_cost_model().commission_bps
+
+
+def _default_slippage_bps() -> float:
+    """面板回测默认滑点：单一真源（当前 5.0bps）。"""
+
+    return load_cost_model().slippage_bps
 
 
 @dataclass(frozen=True)
@@ -31,8 +44,10 @@ class PanelBacktestConfig:
     risk_pct: float = 0.005
     stop_n: float = 2.0
     max_hold_bars: int = 20
-    commission_bps: float = 10.0
-    slippage_bps: float = 5.0
+    # 默认值来自成本口径单一真源（迭代前为 10.0/5.0bps，数值不变）；
+    # 显式传入仍可覆盖，例如压力测试的 costs_x2 与零成本对照。
+    commission_bps: float = field(default_factory=_default_commission_bps)
+    slippage_bps: float = field(default_factory=_default_slippage_bps)
     warmup_bars: int = 200
     #: extra bars between the signal bar and the fill (stress: latency)
     delay_bars: int = 0

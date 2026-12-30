@@ -15,7 +15,9 @@ products:
     as_of_field: as_of
     max_age_days: 4
     owner: scripts/美股前100指标.py
-    note: 看板与决策面板的输入；超预算不得对外发布
+    required: false
+    note: 看板与决策面板的输入；超预算不得对外发布。该文件是可按需重跑生成的时点快照，
+      不常驻磁盘（2026-12-26 已清理 2026-11-27 的陈旧副本）；存在时仍受 max_age_days 约束
   - id: fundamentals
     path: artifacts/fundamentals/latest.json
     as_of_field: as_of

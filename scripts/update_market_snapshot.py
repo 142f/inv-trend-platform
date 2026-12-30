@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -116,6 +117,15 @@ def load_universe(path: Path) -> list[dict]:
     return out
 
 
+_US_TICKER = re.compile(r"^[A-Z]{1,5}(?:\.[A-Z])?$")
+
+
+def _yahoo_symbol(symbol: str) -> str:
+    """Yahoo uses a hyphen for share classes: BRK.B -> BRK-B."""
+
+    return symbol.replace(".", "-")
+
+
 def us_symbols(path: Path) -> list[str]:
     """QQQ/SPY 权重名单：递归收集 symbol 字段并去重。"""
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -124,8 +134,8 @@ def us_symbols(path: Path) -> list[str]:
     def walk(node: Any) -> None:
         if isinstance(node, dict):
             token = node.get("symbol") or node.get("code") or node.get("ticker")
-            if isinstance(token, str) and token.isalpha() and len(token) <= 6:
-                found.add(token.upper())
+            if isinstance(token, str) and _US_TICKER.fullmatch(token.strip().upper()):
+                found.add(token.strip().upper())
             for value in node.values():
                 walk(value)
         elif isinstance(node, list):
@@ -170,7 +180,7 @@ def update_us(
             log.append(f"US {symbol}: 复用原始响应")
         else:
             try:
-                payload, meta = fetch_json(YAHOO_CHART.format(symbol=urllib.parse.quote(symbol)))
+                payload, meta = fetch_json(YAHOO_CHART.format(symbol=urllib.parse.quote(_yahoo_symbol(symbol))))
                 write_json(path, {"payload": payload, "meta": meta})
                 log.append(f"US {symbol}: 抓取成功 {meta['elapsed_ms']}ms")
             except RuntimeError as error:
@@ -246,8 +256,9 @@ def update_em_batch(members: list[dict], raw_dir: Path, force: bool, log: list[s
     return all_klines, all_quotes, all_sources
 
 
-def fetch_indices(indices_cfg: list[dict], markets: list[str], raw_dir: Path, force: bool, log: list[str]) -> dict:
+def fetch_indices(indices_cfg: list[dict], markets: list[str], raw_dir: Path, force: bool, log: list[str]) -> tuple[dict, dict]:
     out: dict[tuple[str, str], list[Bar]] = {}
+    sources: dict[tuple[str, str], str] = {}
     for index in indices_cfg:
         market = str(index.get("market", "")).upper()
         if market not in markets:
@@ -264,7 +275,15 @@ def fetch_indices(indices_cfg: list[dict], markets: list[str], raw_dir: Path, fo
                     write_json(path, {"payload": payload, "meta": meta})
                 except RuntimeError as error:
                     log.append(f"{market} {symbol}: 指数抓取失败 {error}")
+                    if market in {"A", "HK"}:
+                        try:
+                            out[(market, symbol)] = tencent.fetch_bars(market, symbol)
+                            sources[(market, symbol)] = "tencent"
+                            log.append(f"{market} {symbol}: 指数东财失败，已用腾讯备用源")
+                        except (RuntimeError, ValueError, OSError) as fallback_error:
+                            log.append(f"{market} {symbol}: 指数腾讯备用源也失败 {fallback_error}")
                     continue
+            sources[(market, symbol)] = "eastmoney"
             out[(market, symbol)] = parse_eastmoney_kline(payload)
         else:
             path = raw_path(raw_dir, market, source_symbol)
@@ -276,8 +295,9 @@ def fetch_indices(indices_cfg: list[dict], markets: list[str], raw_dir: Path, fo
                 except RuntimeError as error:
                     log.append(f"{market} {symbol}: 指数抓取失败 {error}")
                     continue
+            sources[(market, symbol)] = "yahoo"
             out[(market, symbol)] = parse_yahoo_chart(payload)
-    return out
+    return out, sources
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -332,7 +352,9 @@ def main(argv: list[str] | None = None) -> int:
                     log.append(f"US {index['symbol']}: 指数抓取失败 {error}")
                     continue
             us_names[str(index["symbol"])] = str(index.get("name") or "")
-    bars_by_key.update(fetch_indices(indices_cfg, markets, raw_dir, args.force, log))
+    index_bars, index_sources = fetch_indices(indices_cfg, markets, raw_dir, args.force, log)
+    bars_by_key.update(index_bars)
+    row_sources.update(index_sources)
 
     cleaned: dict[tuple[str, str], list[Bar]] = {}
     excluded: list[dict] = []

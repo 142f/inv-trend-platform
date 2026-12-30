@@ -9,6 +9,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_SNAPSHOT_ROOT = REPO_ROOT / "data" / "snapshots"
 DEFAULT_FRONTEND_DIR = REPO_ROOT / "frontend"
+DEFAULT_FUNDAMENTALS_PATH = REPO_ROOT / "artifacts" / "fundamentals" / "latest.json"
+DEFAULT_POSITIONS_SNAPSHOT = REPO_ROOT / "outputs" / "positions" / "持仓快照_v1.json"
+DEFAULT_STRATEGY_REGISTRY = REPO_ROOT / "config" / "策略注册表_v1.json"
+DEFAULT_OPS_STATE = REPO_ROOT / "outputs" / "ops" / "心跳.json"
+DEFAULT_OPS_EVENTS = REPO_ROOT / "outputs" / "ops" / "事件快照_v1.json"
+DEFAULT_COST_MODEL = REPO_ROOT / "config" / "成本口径_v1.json"
 
 
 @dataclass(frozen=True)
@@ -21,6 +27,12 @@ class WebApiSettings:
     cache_ttl_seconds: float = 5.0
     max_quote_rows: int = 1000
     max_kline_bars: int = 2000
+    fundamentals_path: Path = DEFAULT_FUNDAMENTALS_PATH
+    positions_snapshot_path: Path = DEFAULT_POSITIONS_SNAPSHOT
+    strategy_registry_path: Path = DEFAULT_STRATEGY_REGISTRY
+    ops_state_path: Path = DEFAULT_OPS_STATE
+    ops_events_path: Path = DEFAULT_OPS_EVENTS
+    cost_model_path: Path = DEFAULT_COST_MODEL
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> WebApiSettings:
@@ -32,6 +44,12 @@ class WebApiSettings:
             cache_ttl_seconds=float(env.get("INV_API_CACHE_TTL", "5")),
             max_quote_rows=int(env.get("INV_API_MAX_ROWS", "1000")),
             max_kline_bars=int(env.get("INV_API_MAX_BARS", "2000")),
+            fundamentals_path=Path(env.get("INV_FUNDAMENTALS_PATH", DEFAULT_FUNDAMENTALS_PATH)),
+            positions_snapshot_path=Path(env.get("INV_POSITIONS_SNAPSHOT", DEFAULT_POSITIONS_SNAPSHOT)),
+            strategy_registry_path=Path(env.get("INV_STRATEGY_REGISTRY", DEFAULT_STRATEGY_REGISTRY)),
+            ops_state_path=Path(env.get("INV_OPS_STATE", DEFAULT_OPS_STATE)),
+            ops_events_path=Path(env.get("INV_OPS_EVENTS", DEFAULT_OPS_EVENTS)),
+            cost_model_path=Path(env.get("INV_COST_MODEL", DEFAULT_COST_MODEL)),
         )
 
     def snapshot_dir(self) -> Path:

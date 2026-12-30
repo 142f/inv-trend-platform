@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>平台架构与业务目录 · inv-trend-platform</title>
+<style>
+/* Inlined from _shared/tokens.py and _shared/assets/theme.css for single-file export. */
+:root {
+  --bg: #ffffff;  --surface: #f8fafc;  --surface-2: #f1f5f9;  --border: #e2e8f0;  --border-strong: #cbd5e1;  --text: #0f172a;  --muted: #64748b;  --primary: #2563eb;  --primary-ink: #ffffff;  --primary-soft: #dbeafe;  --up: #dc2626;  --up-soft: #fee2e2;  --down: #16a34a;  --down-soft: #dcfce7;  --warn: #d97706;  --warn-soft: #fef3c7;  --shadow-1: 0 1px 2px rgba(15,23,42,.06);  --shadow-2: 0 8px 24px rgba(15,23,42,.10);  --grid-line: #e2e8f0;  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;  --radius-sm: 6px;  --radius-md: 10px;  --radius-lg: 14px;  --radius-pill: 999px;  --z-sticky: 100;  --z-dropdown: 200;  --z-modal: 1000;  --sp-0: 0px;  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px;  --sp-4: 16px;  --sp-5: 24px;  --sp-6: 32px;  --sp-7: 48px;  --sp-8: 64px;  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 14px;  --fs-lg: 16px;  --fs-xl: 22px;  --fs-2xl: 30px;
+}
+[data-theme="dark"] {
+  --bg: #0b1120;  --surface: #111827;  --surface-2: #1e293b;  --border: #334155;  --border-strong: #475569;  --text: #e2e8f0;  --muted: #94a3b8;  --primary: #60a5fa;  --primary-ink: #0b1120;  --primary-soft: #1e3a5f;  --up: #f87171;  --up-soft: #4c1d1d;  --down: #4ade80;  --down-soft: #14532d;  --warn: #fbbf24;  --warn-soft: #78350f;  --shadow-1: 0 1px 2px rgba(0,0,0,.4);  --shadow-2: 0 8px 24px rgba(0,0,0,.5);  --grid-line: #334155;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1120;    --surface: #111827;    --surface-2: #1e293b;    --border: #334155;    --border-strong: #475569;    --text: #e2e8f0;    --muted: #94a3b8;    --primary: #60a5fa;    --primary-ink: #0b1120;    --primary-soft: #1e3a5f;    --up: #f87171;    --up-soft: #4c1d1d;    --down: #4ade80;    --down-soft: #14532d;    --warn: #fbbf24;    --warn-soft: #78350f;    --shadow-1: 0 1px 2px rgba(0,0,0,.4);    --shadow-2: 0 8px 24px rgba(0,0,0,.5);    --grid-line: #334155;
+  }
+}
+/*
+ * Station component styles.
+ *
+ * Design custom properties are injected at runtime by tokens.py
+ * (render_css_variables).  This file intentionally contains no :root block:
+ * tokens stay single-source in Python and both light/dark schemes are emitted
+ * from one table.  Component rules below only consume the variables.
+ *
+ * Layout is mobile-first: base rules target <480px, then min-width breakpoints.
+ */
+
+/* ---------- reset ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+h1, h2, h3 { line-height: 1.25; margin: 0; }
+h1 { font-size: var(--fs-xl); }
+h2 { font-size: var(--fs-lg); }
+h3 { font-size: var(--fs-md); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- shell layout ---------- */
+.station { min-height: 100vh; display: flex; flex-direction: column; }
+.station-header {
+  position: sticky; top: 0; z-index: var(--z-sticky);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: var(--sp-3) var(--sp-4);
+}
+.station-header__inner {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  max-width: 1440px; margin: 0 auto;
+}
+.station-brand { font-weight: 700; font-size: var(--fs-lg); color: var(--text); }
+.station-brand:hover { text-decoration: none; }
+.station-nav { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.station-nav a {
+  display: inline-block; padding: var(--sp-1) var(--sp-3);
+  color: var(--muted); border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+}
+.station-nav a[aria-current="page"] {
+  color: var(--primary-ink); background: var(--primary); font-weight: 700;
+}
+.station-actions { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.station-main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: var(--sp-4); }
+.station-footer {
+  border-top: 1px solid var(--border); padding: var(--sp-3) var(--sp-4);
+  color: var(--muted); font-size: var(--fs-xs); text-align: center;
+}
+
+/* ---------- data freshness stamp ---------- */
+.stamp {
+  display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-md); font-size: var(--fs-sm); color: var(--muted);
+}
+.stamp b { color: var(--text); font-weight: 600; }
+.stamp--stale { border-color: var(--warn); background: var(--warn-soft); }
+
+/* ---------- generic components ---------- */
+.btn {
+  padding: var(--sp-1) var(--sp-3); border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text); border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+}
+.btn:hover { border-color: var(--primary); }
+.btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+
+.badge {
+  display: inline-block; padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700;
+  background: var(--surface-2); color: var(--muted);
+}
+.badge--up { background: var(--up-soft); color: var(--up); }
+.badge--down { background: var(--down-soft); color: var(--down); }
+.badge--warn { background: var(--warn-soft); color: var(--warn); }
+
+.card {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: var(--sp-4);
+  box-shadow: var(--shadow-1);
+}
+.card__title { margin-bottom: var(--sp-2); }
+.grid { display: grid; gap: var(--sp-3); grid-template-columns: 1fr; }
+
+.kv { display: grid; gap: var(--sp-1) var(--sp-3); grid-template-columns: 1fr; margin: 0; font-size: var(--fs-sm); }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+
+.tablewrap { width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.data-table { width: 100%; border-collapse: collapse; background: var(--bg); font-size: var(--fs-sm); }
+.data-table th, .data-table td { padding: var(--sp-2) var(--sp-3); text-align: left; border-bottom: 1px solid var(--border); }
+.data-table thead th { position: sticky; top: 0; background: var(--surface); white-space: nowrap; }
+.data-table th[data-sort] { cursor: pointer; }
+.data-table th[aria-sort="ascending"]::after { content: " ▲"; color: var(--primary); }
+.data-table th[aria-sort="descending"]::after { content: " ▼"; color: var(--primary); }
+.data-table td.num, .data-table th.num { text-align: right; }
+.data-table tbody tr:hover { background: var(--surface-2); }
+.data-table .up { color: var(--up); font-weight: 600; }
+.data-table .down { color: var(--down); font-weight: 600; }
+
+.mount {
+  width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--bg); min-height: 240px;
+}
+.mount__caption { margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+
+.alert {
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md);
+  background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm);
+}
+.empty { padding: var(--sp-5) var(--sp-3); text-align: center; color: var(--muted); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+/* ---------- responsive: mobile-first ---------- */
+@media (min-width: 480px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kv { grid-template-columns: max-content 1fr; }
+}
+@media (min-width: 768px) {
+  .station-main { padding: var(--sp-5); }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .station-nav { gap: var(--sp-2); }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .station-header__inner, .station-main { padding-inline: var(--sp-5); }
+}
+
+/* ---------- print & motion ---------- */
+@media print {
+  .station-header, .station-footer, .station-actions { display: none !important; }
+  .station-main { padding: 0; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .tablewrap { overflow: visible; }
+  .data-table thead th { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Catalog layout. The shared station styles and tokens are inlined above. */
+.catalog-layout { display: grid; gap: var(--sp-4); max-width: 1200px; }
+.catalog-layout > * { min-width: 0; overflow-wrap: anywhere; }
+.catalog-layout :is([id], article) { scroll-margin-top: 6rem; }
+.catalog-toc { align-self: start; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.catalog-content > section, .catalog-content > details { margin-block: var(--sp-6); }
+.catalog-content #overview { margin-top: 0; }
+.catalog-content h4 { font-size: var(--fs-md); margin: 0; }
+.catalog-content p:last-child { margin-bottom: 0; }
+.catalog-content .alert, .catalog-content .badge--warn { color: var(--text); }
+.section-summary, .page-meta, .layer-desc { color: var(--muted); }
+.page-meta, .layer-desc { font-size: var(--fs-sm); }
+.catalog-facts { margin-top: var(--sp-2); }
+.catalog-layout code { font-family: var(--font-mono); }
+.catalog-cards, .layers { display: grid; gap: var(--sp-3); }
+ul.catalog-cards { list-style: none; padding: 0; margin: var(--sp-3) 0 0; }
+.catalog-pages > section, .catalog-pages > details { margin-top: var(--sp-4); }
+.entry-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2); margin-bottom: 0; }
+.entry-fields dt { color: var(--muted); }
+.entry-fields dd { margin: 0; }
+.layer-row { display: grid; gap: var(--sp-2); align-items: start; }
+.layer-tag, .edge-chip { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.layer-tag { font-weight: 700; color: var(--primary); }
+.edge-chip { display: inline-block; margin: var(--sp-1) var(--sp-1) 0 0; padding: 0 var(--sp-2);
+  background: var(--surface-2); border-radius: var(--radius-pill); }
+.catalog-disclosure summary { cursor: pointer; font-weight: 700; }
+.catalog-content :target { outline: 2px solid var(--primary); outline-offset: var(--sp-1); }
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--fs-sm); color: var(--muted); }
+.live-bar strong { color: var(--text); }
+.live-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); cursor: pointer; color: var(--text); }
+.page-live-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--muted); }
+@media (min-width: 768px) {
+  .catalog-layout { grid-template-columns: 12rem minmax(0, 1fr); gap: var(--sp-5); }
+  .catalog-toc { position: sticky; top: 5rem; flex-direction: column; }
+  .layer-row { grid-template-columns: 4rem 8rem minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  .catalog-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print {
+  .catalog-toc, .live-bar { display: none; }
+  .catalog-layout { display: block; }
+}
+</style>
+</head>
+<body>
+<div class="station" data-page="platform-catalog">
+  <header class="station-header">
+    <div class="station-header__inner">
+      <a class="station-brand" href="/">固定展示索引</a>
+      <nav class="station-nav" aria-label="当前位置">
+        <a href="#overview" aria-current="page">平台架构与业务目录</a>
+      </nav>
+    </div>
+  </header>
+  <main class="station-main catalog-layout">
+    <nav class="card catalog-toc" aria-label="页内导航">
+      <a href="#layers">系统分层</a>
+      <a href="#capabilities">业务能力与命令</a>
+      <a href="#pages">已登记展示页</a>
+      <a href="#drift">契约文档滞后</a>
+      <a href="#references">版式借鉴与依据</a>
+    </nav>
+    <div class="catalog-content">
+      <section id="overview" aria-labelledby="catalog-title">
+        <h1 id="catalog-title">平台架构与业务目录</h1>
+        <p class="catalog-facts">14 个包 · 40 条声明依赖 · 包级依赖图无环</p>
+        <div class="live-bar" role="status" aria-live="polite" id="live-bar">
+          <span class="badge" id="live-status">静态模式</span>
+          <span id="live-counts">页面就绪：等待检测</span>
+          <span id="live-snapshot">快照回执：—</span>
+          <span id="live-updated">最近检测：—</span>
+          <button type="button" class="btn" id="live-refresh">立即刷新</button>
+          <label class="live-toggle"><input type="checkbox" id="live-auto" checked> 自动刷新（15s）</label>
+        </div>
+        <p class="alert"><strong>RESEARCH_ONLY</strong>　研究、回测、决策与策略面板仅供研究和人工复核，不提供实盘信号、自动下单或收益承诺。</p>
+      </section>
+
+      <section id="layers">
+        <h2>系统分层</h2>
+        <p class="section-summary">层号沿用 <code>docs/模块依赖契约_v1.md</code>。出边从导入方指向被导入方，以 <code>tests/test_architecture_boundaries.py</code> 的 <code>DECLARED_PACKAGE_EDGES</code> 为准。<code>ports</code> 定义跨层接口，测试同时锁定现有的直接依赖。</p>
+        <div class="layers">
+          <div class="card layer-row">
+            <div class="layer-tag">L0</div>
+            <div class="layer-pkg"><code>domain</code>、<code>config</code></div>
+            <div>
+              <div><code>domain</code> 定义纯领域契约，<code>config</code> 装载配置。两者都不编排行情与研究用例。</div>
+              <div class="layer-desc">入口　库内能力，无独立命令。<code>inv_trend.domain</code>、<code>inv_trend.config</code></div>
+              <div class="edges-line">出边 <span class="edge-chip">无</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L0.5</div>
+            <div class="layer-pkg"><code>infra</code></div>
+            <div>
+              <div>提供哈希、原子写、文件锁、UTC 时间和脱敏等共用原语，不定义行情或策略语义。</div>
+              <div class="layer-desc">入口　库内能力，无独立命令。<code>inv_trend.infra</code></div>
+              <div class="edges-line">出边 <span class="edge-chip">无</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L1</div>
+            <div class="layer-pkg"><code>core</code></div>
+            <div>
+              <div>实现纯计算与因果特征，不承担数据读写、用例编排或渲染。</div>
+              <div class="layer-desc">入口　库内能力，无独立命令。<code>inv_trend.core.阶段协议_v1</code>，见<a href="#research">七阶段因果研究</a>。</div>
+              <div class="edges-line">出边 <span class="edge-chip">无</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L2</div>
+            <div class="layer-pkg"><code>ports</code></div>
+            <div>
+              <div>定义跨层接口协议与数据传输对象，不负责适配器实现。</div>
+              <div class="layer-desc">入口　库内能力，无独立命令。<code>inv_trend.ports.daily</code></div>
+              <div class="edges-line">出边 <span class="edge-chip">core</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L3</div>
+            <div class="layer-pkg"><code>data</code></div>
+            <div>
+              <div>负责行情采集、目录与血缘、时点数据和标准 K 线流水线，不编排策略用例。</div>
+              <div class="layer-desc">入口　<a href="#market-data"><code>inv-trend market-data</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">core</span><span class="edge-chip">infra</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L4</div>
+            <div class="layer-pkg"><code>storage</code></div>
+            <div>
+              <div>管理版本化仓库、制品、迁移和生命周期，不制定策略规则。</div>
+              <div class="layer-desc">入口　<a href="#storage"><code>inv-trend storage</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">core</span><span class="edge-chip">infra</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L5</div>
+            <div class="layer-pkg"><code>observability</code></div>
+            <div>
+              <div>渲染报告、看板与固定展示索引，不计算行情或策略。禁止导入 <code>data</code> 和 <code>adapters</code>。</div>
+              <div class="layer-desc">入口　<a href="#showcase"><code>inv-trend pages</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">core</span><span class="edge-chip">infra</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">测试补录</div>
+            <div class="layer-pkg"><code>webapi</code></div>
+            <div>
+              <div>为独立的 <code>frontend/</code> 行情终端提供只读行情接口，不服务固定展示。契约文档尚未给 <code>webapi</code> 编层。</div>
+              <div class="layer-desc">入口　库内能力，无独立命令。<code>inv_trend.webapi.app</code></div>
+              <div class="edges-line">出边 <span class="edge-chip">data</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L6</div>
+            <div class="layer-pkg"><code>adapters</code></div>
+            <div>
+              <div>适配检测、多资产策略和日更发布等边界能力，不导入 <code>application</code>。</div>
+              <div class="layer-desc">入口　<a href="#turtle"><code>inv-trend detect</code> 与 <code>inv-trend alert</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">config</span><span class="edge-chip">core</span><span class="edge-chip">data</span><span class="edge-chip">domain</span><span class="edge-chip">infra</span><span class="edge-chip">observability</span><span class="edge-chip">ports</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L7</div>
+            <div class="layer-pkg"><code>application</code></div>
+            <div>
+              <div>编排日更、回测与研究用例，不处理命令解析或展示渲染。</div>
+              <div class="layer-desc">入口　<a href="#research"><code>inv-trend research</code></a>、<a href="#backtest"><code>inv-trend backtest</code></a>、<a href="#turtle"><code>inv-trend daily</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">adapters</span><span class="edge-chip">config</span><span class="edge-chip">core</span><span class="edge-chip">data</span><span class="edge-chip">domain</span><span class="edge-chip">infra</span><span class="edge-chip">ports</span><span class="edge-chip">storage</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L8</div>
+            <div class="layer-pkg"><code>monitoring</code></div>
+            <div>
+              <div>负责扫描、长时监督、历史回放与只读监控看板，不提交订单。</div>
+              <div class="layer-desc">入口　<a href="#monitor"><code>inv-trend monitor</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">adapters</span><span class="edge-chip">core</span><span class="edge-chip">data</span><span class="edge-chip">infra</span><span class="edge-chip">observability</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L9</div>
+            <div class="layer-pkg"><code>notifications</code></div>
+            <div>
+              <div>负责通知队列与投递渠道，不计算扫描结果。</div>
+              <div class="layer-desc">入口　<a href="#monitor"><code>inv-trend monitor notify</code></a></div>
+              <div class="edges-line">出边 <span class="edge-chip">core</span><span class="edge-chip">infra</span></div>
+            </div>
+          </div>
+          <div class="card layer-row">
+            <div class="layer-tag">L10</div>
+            <div class="layer-pkg"><code>cli</code></div>
+            <div>
+              <div>组装用例与适配器，解析命令并分派调用，不实现策略计算。</div>
+              <div class="layer-desc">入口　<code>inv-trend</code>，见<a href="#capabilities">业务能力与命令</a>。</div>
+              <div class="edges-line">出边 <span class="edge-chip">adapters</span><span class="edge-chip">application</span><span class="edge-chip">config</span><span class="edge-chip">core</span><span class="edge-chip">data</span><span class="edge-chip">infra</span><span class="edge-chip">monitoring</span><span class="edge-chip">notifications</span><span class="edge-chip">observability</span><span class="edge-chip">storage</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="capabilities">
+        <h2>业务能力与命令</h2>
+        <p class="section-summary">命令以 <code>inv_trend.cli.统一入口</code> 和 <code>pyproject.toml</code> 的注册为准。使用命令的 <code>--help</code> 查看参数。</p>
+        <div class="catalog-cards">
+          <article class="card" id="market-data">
+            <h3>行情数据治理</h3>
+            <p>历史行情采集、校验、审计与迁移，及 K 线标准链路 <code>acquire/transform/persist/read</code>。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend market-data</code><br/><code>market-data</code><br/><code>inv_trend.cli.market_data</code></dd>
+              <dt>边界</dt><dd>不计算策略信号或生成订单。</dd>
+            </dl>
+          </article>
+          <article class="card" id="research">
+            <h3>七阶段因果研究</h3>
+            <p>编排 <code>acquire → process → indicators → signal → backtest → evaluate → report</code>，支持整项研究、独立阶段、核验和报告。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend research</code><br/><code>research-stages</code><br/><code>inv_trend.cli.分阶段研究_v1</code></dd>
+              <dt>边界</dt><dd><span class="badge badge--warn">RESEARCH_ONLY</span> 仅用于研究验证，不构成实盘信号或自动下单。</dd>
+            </dl>
+          </article>
+          <article class="card" id="backtest">
+            <h3>策略回测</h3>
+            <p>校验回测计划、运行批量历史回测并生成报告。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend backtest</code><br/><code>turtle-backtest</code><br/><code>inv_trend.cli.backtest</code></dd>
+              <dt>边界</dt><dd><span class="badge badge--warn">RESEARCH_ONLY</span> 仅评估历史样本表现，不作收益承诺。</dd>
+            </dl>
+          </article>
+          <article class="card" id="monitor">
+            <h3>趋势监控</h3>
+            <p>扫描并记录监控事件，支持长时监督、历史回放、通知投递与只读看板。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend monitor</code> / <code>trend-monitor</code><br/><code>scan</code>、<code>supervise</code>、<code>replay</code>、<code>notify</code>、<code>dashboard</code><br/><code>inv_trend.cli.监控运行</code></dd>
+              <dt>边界</dt><dd><span class="badge badge--warn">RESEARCH_ONLY</span> 监控和回放不提交订单，看板只读。</dd>
+            </dl>
+          </article>
+          <article class="card" id="turtle">
+            <h3>海龟提醒与检测</h3>
+            <p>数据构建、多资产提醒、海龟检测器单次扫描、突破提醒与日度分阶段工作流。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend data</code> / <code>turtle-data</code><br/><code>inv-trend detect</code> / <code>turtle-detect</code><br/><code>inv-trend alert</code> / <code>turtle-alert</code><br/><code>inv-trend daily</code> / <code>turtle-daily</code></dd>
+              <dt>边界</dt><dd><span class="badge badge--warn">RESEARCH_ONLY</span> 检测与提醒供人工复核，不触发实盘订单。</dd>
+            </dl>
+          </article>
+          <article class="card" id="showcase">
+            <h3>固定展示</h3>
+            <p>集中登记静态资产页与运行时生成页，提供列表、导出与本地只读预览服务。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend pages</code> / <code>static-pages</code><br/><code>list</code>、<code>serve</code>、<code>export</code><br/><a href="#pages">已登记页面</a></dd>
+              <dt>边界</dt><dd>预览只读，不计算指标或回测结果。决策与策略页为 <code>RESEARCH_ONLY</code>。</dd>
+            </dl>
+          </article>
+          <article class="card" id="storage">
+            <h3>存储治理</h3>
+            <p>仓库汇总、校验、清理与备份（<code>summary / verify / clean / backup</code>）。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend storage</code><br/><code>storage</code><br/><code>inv_trend.cli.存储治理_v1</code></dd>
+              <dt>边界</dt><dd>不修改策略规则。<code>backup</code> 仅备份数据库，制品文件需另行校验与复制。</dd>
+            </dl>
+          </article>
+          <article class="card" id="doctor">
+            <h3>环境自检</h3>
+            <p>检查 Python 环境、依赖包与常用目录是否就绪。</p>
+            <dl class="entry-fields">
+              <dt>入口</dt><dd><code>inv-trend doctor</code><br/><code>inv_trend.cli.doctor</code></dd>
+              <dt>边界</dt><dd>仅做只读诊断，不自动安装依赖或修改业务数据。</dd>
+            </dl>
+          </article>
+        </div>
+      </section>
+
+      <section class="catalog-pages" id="pages">
+        <h2>已登记展示页</h2>
+        <p class="section-summary">名称、分组与节奏取自 <code>inv_trend.observability.静态展示.目录</code>。五个生成页由 <code>python scripts/美股前100指标.py</code> 生成，可从<a href="/">固定展示索引</a>进入。产物缺失时显示「需先生成」。</p>
+        <section aria-labelledby="group-catalog"><h3 id="group-catalog">平台目录</h3>
+          <ul class="catalog-cards">
+            <li class="card" data-page-id="platform-catalog">
+              <h4>平台架构与业务目录（本页）</h4>
+              <p class="page-meta"><code>platform-catalog</code> · 固定资源 · 维护者 · 随代码维护</p>
+              <p>汇总架构、能力与入口，不在运行时扫描源码。</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="group-trade"><h3 id="group-trade">交易台</h3>
+          <ul class="catalog-cards">
+            <li class="card" data-page-id="us-decision-desk">
+              <h4>美股前100投资决策面板</h4>
+              <p class="page-meta"><code>us-decision-desk</code> · 生成页 · 执行 · 每交易日</p>
+              <p><strong>RESEARCH_ONLY</strong>。展示评级、触发距离和组合风险预算，不连接券商或提交订单。</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="group-strategy"><h3 id="group-strategy">策略与信号</h3>
+          <ul class="catalog-cards">
+            <li class="card" data-page-id="us-strategy">
+              <h4>美股前100策略与信号</h4>
+              <p class="page-meta"><code>us-strategy</code> · 生成页 · 理解 · 每交易日</p>
+              <p><strong>RESEARCH_ONLY</strong>。解释策略参数、版本与投票证据，不发布实盘信号。</p>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="group-overview"><h3 id="group-overview">市场总览</h3>
+          <ul class="catalog-cards">
+            <li class="card" data-page-id="us-top100">
+              <h4>美股前100指标看板</h4>
+              <p class="page-meta"><code>us-top100</code> · 生成页 · 观察 · 每交易日</p>
+              <p><code>RESEARCH_ONLY</code>。展示日线指标快照，不提供盘中实时行情。</p>
+            </li>
+            <li class="card" data-page-id="us-direction-map">
+              <h4>美股前100方向偏度总览</h4>
+              <p class="page-meta"><code>us-direction-map</code> · 生成页 · 观察 · 每交易日</p>
+              <p><code>RESEARCH_ONLY</code>。展示方向系统投票矩阵和偏度分布，不发布买卖指令。</p>
+            </li>
+            <li class="card" data-page-id="us-market-thermometer">
+              <h4>美股前100市场温度面板</h4>
+              <p class="page-meta"><code>us-market-thermometer</code> · 生成页 · 观察 · 每交易日</p>
+              <p><code>RESEARCH_ONLY</code>。展示市场温度、波动与突破计数，不作收益承诺。</p>
+            </li>
+          </ul>
+        </section>
+        <details class="card catalog-disclosure"><summary>工程与验收存档</summary>
+          <ul class="catalog-cards">
+            <li class="card" data-page-id="pipeline-board">
+              <h4><a href="%E6%95%B0%E6%8D%AE%E7%AE%A1%E7%90%86%E6%B5%81%E6%B0%B4%E7%BA%BF%E4%BB%BB%E5%8A%A1%E7%9C%8B%E6%9D%BF_v1.html">数据管理流水线任务看板</a></h4>
+              <p class="page-meta"><code>pipeline-board</code> · 固定资源 · 维护者 · 一次性归档</p>
+              <p>记录流水线任务状态和验收证据，不启动流水线。</p>
+            </li>
+            <li class="card" data-page-id="audit-report">
+              <h4><a href="%E7%BE%8E%E8%82%A1%E5%89%8D100%E6%8C%87%E6%A0%87_%E5%AE%A1%E8%AE%A1%E9%AA%8C%E6%94%B6%E6%B1%87%E6%8A%A5.html">美股前100指标审计验收汇报</a></h4>
+              <p class="page-meta"><code>audit-report</code> · 固定资源 · 维护者 · 一次性归档</p>
+              <p>记录指标数据口径、审计缺口与回执字段，不生成行情快照。</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <details class="card catalog-disclosure" id="drift">
+        <summary>契约文档滞后</summary>
+        <p class="section-summary">实测包级依赖与边界测试的声明一致。下列差异来自契约文档中的旧记录。</p>
+        <ul class="catalog-cards">
+            <li class="card">
+              <h3>包级边总数</h3>
+              <dl class="entry-fields">
+                <dt>文档记载</dt><dd>第 2 节标题写「39 条边」，第 4 节表 P7 行写「41」</dd>
+                <dt>现行测试</dt><dd><code>DECLARED_PACKAGE_EDGES</code> 共 <strong>40 条边</strong>、0 循环</dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><code>webapi</code> 包</h3>
+              <dl class="entry-fields">
+                <dt>文档记载</dt><dd>第 1 节与第 2 节均未列出</dd>
+                <dt>现行测试</dt><dd>已声明边 <code>webapi → data</code></dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><code>data</code> 出边</h3>
+              <dl class="entry-fields">
+                <dt>文档记载</dt><dd>第 2 节仍列 <code>data → core, infra, storage</code>，第 6 节也保留旧说明</dd>
+                <dt>现行测试</dt><dd>仅 <code>data → core, infra</code>（与文档末尾 2026-11-21 增量一致）</dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><code>notifications</code> 出边</h3>
+              <dl class="entry-fields">
+                <dt>文档记载</dt><dd>第 2、6 节仍列 <code>notifications → monitoring, observability</code></dd>
+                <dt>现行测试</dt><dd>仅 <code>notifications → core, infra</code></dd>
+              </dl>
+            </li>
+        </ul>
+      </details>
+
+      <details class="card catalog-disclosure" id="references">
+        <summary>版式借鉴与仓库依据</summary>
+        <p class="section-summary">借鉴限于目录组织和版式。</p>
+        <ul class="catalog-cards">
+            <li class="card">
+              <h3><strong>Backstage Software Catalog</strong></h3>
+              <dl class="entry-fields">
+                <dt>借鉴</dt><dd>以名称、职责和入口组织可扫描的实体目录。</dd>
+                <dt>排除</dt><dd>不引入 Backstage 服务、YAML 注册中心或插件体系</dd>
+                <dt>仓库依据</dt><dd>业务条目的职责与命令，以及 <code>目录.py</code> 的 <code>StaticPage</code> 元数据。</dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><strong>C4 / Structurizr</strong></h3>
+              <dl class="entry-fields">
+                <dt>借鉴</dt><dd>按不同抽象层级组织信息，在包级只表达导入方向。</dd>
+                <dt>排除</dt><dd>不新增绘图库依赖，不画未声明的调用边</dd>
+                <dt>仓库依据</dt><dd><code>模块依赖契约_v1.md</code> 的层次与 <code>DECLARED_PACKAGE_EDGES</code> 固定的包级导入方向。</dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><strong>Docusaurus / mkdocs</strong></h3>
+              <dl class="entry-fields">
+                <dt>借鉴</dt><dd>短摘要、页内跳转与当前页标记。</dd>
+                <dt>排除</dt><dd>不另起文档站或静态站构建器</dd>
+                <dt>仓库依据</dt><dd>本页页内导航、页首当前页标记和 <code>目录.py</code> 的分组摘要。</dd>
+              </dl>
+            </li>
+            <li class="card">
+              <h3><strong>Grafana</strong></h3>
+              <dl class="entry-fields">
+                <dt>借鉴</dt><dd>按分组浏览，可折叠存档可通过文字识别；索引状态同时用文字和颜色表达。</dd>
+                <dt>排除</dt><dd>不接入 Grafana 服务或仪表盘运行时</dd>
+                <dt>仓库依据</dt><dd><code>服务.py</code> 的存档折叠及「可预览」「需先生成」状态。</dd>
+              </dl>
+            </li>
+        </ul>
+      </details>
+    </div>
+  </main>
+  <footer class="station-footer">inv-trend-platform · RESEARCH_ONLY</footer>
+</div>
+<script>
+(() => {
+  const statusEl = document.getElementById("live-status");
+  const countsEl = document.getElementById("live-counts");
+  const snapshotEl = document.getElementById("live-snapshot");
+  const updatedEl = document.getElementById("live-updated");
+  const refreshBtn = document.getElementById("live-refresh");
+  const autoBox = document.getElementById("live-auto");
+  const INTERVAL_MS = 15000;
+  let timer = null;
+
+  function setBadge(el, text, cls) {
+    el.textContent = text;
+    el.className = "badge" + (cls ? " " + cls : "");
+  }
+
+  function formatTime(iso) {
+    if (!iso) return "—";
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return String(iso);
+    return dt.toLocaleString("zh-CN", { hour12: false });
+  }
+
+  function applyPageStatus(item) {
+    const card = document.querySelector(`[data-page-id="${item.id}"]`);
+    if (!card) return;
+    let row = card.querySelector(".page-live-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "page-live-row";
+      row.innerHTML = '<span class="badge"></span><span class="page-live-time"></span>';
+      card.appendChild(row);
+    }
+    const badge = row.querySelector(".badge");
+    const time = row.querySelector(".page-live-time");
+    let link = row.querySelector(".page-live-link");
+    if (item.available) {
+      setBadge(badge, "可预览", "badge--down");
+      time.textContent = item.updated_at ? `更新：${formatTime(item.updated_at)}` : "固定资源已就绪";
+      if (item.id !== "platform-catalog" && item.href) {
+        if (!link) {
+          link = document.createElement("a");
+          link.className = "page-live-link";
+          link.textContent = "打开预览 →";
+          row.appendChild(link);
+        }
+        link.href = item.href;
+      }
+    } else {
+      setBadge(badge, "需先生成", "badge--warn");
+      time.textContent = "产物缺失";
+      if (link) link.remove();
+    }
+  }
+
+  async function refresh() {
+    if (location.protocol === "file:") {
+      setBadge(statusEl, "离线静态模式", "");
+      countsEl.textContent = "页面就绪：请通过 inv-trend pages serve 启动实时状态";
+      return;
+    }
+    refreshBtn.disabled = true;
+    try {
+      const resp = await fetch("/api/catalog-status", { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      setBadge(statusEl, "实时同步", "badge--down");
+      const c = data.counts || {};
+      countsEl.textContent = `页面就绪：${c.ready ?? 0} / ${c.total ?? 0}`;
+      if (data.latest_snapshot) {
+        const s = data.latest_snapshot;
+        const rowsPart = typeof s.rows === "number" ? ` · ${s.rows} 行` : "";
+        snapshotEl.textContent = `快照回执：${s.data_cutoff || s.generated_at || "已就绪"}${rowsPart}`;
+      } else {
+        snapshotEl.textContent = "快照回执：未生成";
+      }
+      updatedEl.textContent = `最近检测：${formatTime(data.checked_at)}`;
+      (data.pages || []).forEach(applyPageStatus);
+    } catch (err) {
+      setBadge(statusEl, "连接中断", "badge--warn");
+      updatedEl.textContent = `检测失败：${err.message}`;
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  function syncTimer() {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    if (autoBox.checked && !document.hidden && location.protocol !== "file:") {
+      timer = setInterval(refresh, INTERVAL_MS);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    syncTimer();
+    if (!document.hidden && autoBox.checked && location.protocol !== "file:") {
+      refresh();
+    }
+  });
+  refreshBtn.addEventListener("click", refresh);
+  autoBox.addEventListener("change", syncTimer);
+  refresh();
+  syncTimer();
+})();
+</script>
+</body>
+</html>

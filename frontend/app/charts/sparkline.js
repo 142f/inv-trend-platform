@@ -14,17 +14,45 @@ export function sparklineModel(values, { width = 32, height = 16, pad = 1.5 } = 
   const innerH = Math.max(1, height - pad * 2);
   const stepX = innerW / (clean.length - 1);
   let d = "";
+  let areaD = "";
   let penDown = false;
+  let segStartX = null;
+  let lastX = null;
+  let lastY = null;
+  const baselineY = (height - pad).toFixed(2);
   clean.forEach((value, index) => {
-    if (value === null) { penDown = false; return; }
+    if (value === null) {
+      if (penDown && lastX !== null && segStartX !== null) {
+        areaD += ` L${lastX} ${baselineY} L${segStartX} ${baselineY} Z`;
+      }
+      penDown = false;
+      segStartX = null;
+      return;
+    }
     const x = (pad + index * stepX).toFixed(2);
     const y = (height - pad - ((value - min) / span) * innerH).toFixed(2);
     d += `${penDown ? " L" : "M"}${x} ${y}`;
+    if (!penDown) {
+      segStartX = x;
+      areaD += `${areaD ? " " : ""}M${x} ${y}`;
+    } else {
+      areaD += ` L${x} ${y}`;
+    }
+    lastX = x;
+    lastY = y;
     penDown = true;
   });
+  if (penDown && lastX !== null && segStartX !== null) {
+    areaD += ` L${lastX} ${baselineY} L${segStartX} ${baselineY} Z`;
+  }
   const first = points[0];
   const last = points.at(-1);
-  return { d, min, max, first, last, direction: last > first ? "up" : last < first ? "down" : "flat" };
+  return {
+    d, areaD,
+    lastPoint: lastX !== null && lastY !== null ? { x: Number(lastX), y: Number(lastY) } : null,
+    min, max, first, last,
+    direction: last > first ? "up" : last < first ? "down" : "flat",
+  };
 }
 
 /** 52 周位置：0=最低，100=最高；区间退化或数据不足返回 null。 */

@@ -1,0 +1,125 @@
+id: OKX大宗商品_20261224
+as_of: 2026-12-24T12:00:00Z
+source: okx official help center & okx price pages
+research_only: true
+notes:
+  - 收录 OKX 全球 USDT 本位商品永续合约 8 个及黄金锚定现货代币 2 个（PAXG、XAUT）。
+  - 交割合约锚定品种（XCUUSDT、CLUSDT、BZUSDT、NGUSDT）每月第 5–10 个交易日按 20%/日 线性换月；传统市场闭市期间启用 ±10% 指数价格带保护与 5 分钟过期源权重衰减机制。
+  - CLUSDT / BZUSDT 自 2026-07-02 起接入 ICE 官方直连数据（90% ICE + 10% 加密交易所），每日维护窗口为 18:00–20:00 ET，换月时间 19:00 ET。
+  - 欧盟/EEA 合规用户另可通过 OKX Europe Markets Ltd (MFSA OEML-15905) 交易 X-Perps 到期合约（GOLDUSD、SILVERUSD、WTIOILUSD、BRENTOILUSD、XPTUSD、XPDUSD、XCUUSD，散户最高 10x 杠杆，公开快照价格暂未核实）。
+  - 截至 2026-12-24 未检索到 OKX 官方上线的铝、铀、镍、锌或农产品（小麦/玉米/大豆/咖啡等）合约。
+members:
+  - symbol: XAUUSDT
+    name: 黄金 / Gold
+    product_type: perpetual_usdt
+    category: Precious Metal
+    benchmark: Spot XAU/USD (Pyth 30%, Hyperliquid 30%, dxfeed 15%, OKX_TradFi 15%, OKX 5%, Binance 5%)
+    price_usd: 3593.62
+    change_24h_pct: -0.42
+    as_of: "2026-12"
+    funding_interval: null
+    max_leverage: null
+    source_url: https://www.okx.com/help/commodity-perpetuals
+  - symbol: XAGUSDT
+    name: 白银 / Silver
+    product_type: perpetual_usdt
+    category: Precious Metal
+    benchmark: Spot XAG/USD (Pyth 30%, Hyperliquid 30%, dxfeed 15%, OKX_TradFi 15%, OKX 5%, Binance 5%)
+    price_usd: 40.76
+    change_24h_pct: -4.23
+    as_of: "2026-12-22"
+    funding_interval: null
+    max_leverage: null
+    source_url: https://www.okx.com/help/commodity-perpetuals
+  - symbol: XPTUSDT
+    name: 铂金 / Platinum
+    product_type: perpetual_usdt
+    category: Precious Metal
+    benchmark: XPT/USDT index (Hyperliquid 40%, dxfeed 25%, OKX_TradFi 25%, OKX 5%, Binance 5%)
+    price_usd: 1301.26
+    change_24h_pct: null
+    as_of: "2026-12-17"
+    funding_interval: 4h
+    max_leverage: 20x
+    source_url: https://www.okx.com/help/okx-to-list-perpetual-futures-for-xpd-and-xpt-crypto
+  - symbol: XPDUSDT
+    name: 钯金 / Palladium
+    product_type: perpetual_usdt
+    category: Precious Metal
+    benchmark: XPD/USDT index (Hyperliquid 40%, dxfeed 25%, OKX_TradFi 25%, OKX 5%, Binance 5%)
+    price_usd: 903.83
+    change_24h_pct: null
+    as_of: "2026-12-22"
+    funding_interval: 4h
+    max_leverage: 20x
+    source_url: https://www.okx.com/help/okx-to-list-perpetual-futures-for-xpd-and-xpt-crypto
+  - symbol: XCUUSDT
+    name: 铜 / Copper
+    product_type: perpetual_usdt
+    category: Industrial Metal
+    benchmark: Delivery contract 1 lb Copper (Pyth 50%, Hyperliquid 45%, OKX 5%; bi-monthly H/K/N/U/Z)
+    price_usd: 5.434
+    change_24h_pct: null
+    as_of: "2026-12-22"
+    funding_interval: 8h
+    max_leverage: 20x
+    rollover: "5th-10th biz day 17:30 ET"
+    source_url: https://www.okx.com/help/okx-to-list-perpetual-futures-for-xcu-and-cl
+  - symbol: CLUSDT
+    name: WTI轻质原油 / WTI Crude Oil
+    product_type: perpetual_usdt
+    category: Energy
+    benchmark: ICE WTI Light Sweet Crude (90% ICE + 10% crypto venues; monthly)
+    price_usd: 80.76
+    change_24h_pct: -0.34
+    as_of: "2026-12"
+    funding_interval: 8h
+    max_leverage: 20x
+    rollover: "5th-10th biz day 19:00 ET"
+    source_url: https://www.okx.com/en-us/help/update-to-faq-clusdt-bzusdt-perpetual-futures-index
+  - symbol: BZUSDT
+    name: 布伦特原油 / Brent Crude Oil
+    product_type: perpetual_usdt
+    category: Energy
+    benchmark: ICE Brent Crude (90% ICE + 10% crypto venues; monthly)
+    price_usd: 89.04
+    change_24h_pct: 1.07
+    as_of: "2026-12"
+    funding_interval: 8h
+    max_leverage: 20x
+    rollover: "5th-10th biz day 19:00 ET"
+    source_url: https://www.okx.com/en-us/help/update-to-faq-clusdt-bzusdt-perpetual-futures-index
+  - symbol: NGUSDT
+    name: 亨利港天然气 / Henry Hub Natural Gas
+    product_type: perpetual_usdt
+    category: Energy
+    benchmark: Delivery contract 1 MMBtu Natural Gas (Pyth 50%, Hyperliquid 45%, OKX 5%; monthly)
+    price_usd: 3.172
+    change_24h_pct: 2.50
+    as_of: "2026-12"
+    funding_interval: 8h
+    max_leverage: 20x
+    rollover: "5th-10th biz day 17:30 ET"
+    source_url: https://www.okx.com/help/okx-to-list-perpetual-futures-for-ng
+  - symbol: XAUT/USDT
+    name: 泰达黄金 / Tether Gold
+    product_type: spot_rwa_token
+    category: Precious Metal (RWA)
+    benchmark: 1 troy oz physical gold (London Good Delivery)
+    price_usd: 3632.00
+    change_24h_pct: 0.67
+    as_of: "2026-12-24"
+    funding_interval: null
+    max_leverage: 10x_margin
+    source_url: https://www.okx.com/help/okx-to-list-xaut-tether-gold-for-spot-trading
+  - symbol: PAXG/USDT
+    name: PAX黄金 / PAX Gold
+    product_type: spot_rwa_token
+    category: Precious Metal (RWA)
+    benchmark: 1 troy oz physical gold (Paxos ERC-20)
+    price_usd: 3579.70
+    change_24h_pct: -0.92
+    as_of: "2026-12-23"
+    funding_interval: null
+    max_leverage: null
+    source_url: https://www.okx.com/help/okx-to-list-paxg-pax-gold-for-spot-trading

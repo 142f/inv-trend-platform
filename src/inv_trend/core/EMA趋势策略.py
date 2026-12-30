@@ -1,12 +1,25 @@
 """Causal EMA lifecycle and staged, unlevered research execution."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from .math_utils import directional_movement_index, wilder_atr
+from .成本口径_v1 import load_cost_model
 
 PAIRS = ((10, 20), (10, 55), (20, 55))
+
+
+def _default_slippage() -> float:
+    """EMA 周转成本中的滑点率：来自成本口径单一真源（5bps -> 0.0005）。
+
+    注意 EMA 回测把 slippage 与 fee 合并为周转成本率（cost=fee+slippage），
+    并非逐笔成交价偏移；本次只切换默认值来源，计费方式与数值不变。
+    ``fee`` 是独立的历史费率（0.0005），与纸账/面板的 commission 口径
+    不同，未在本次收敛，见 docs/成本与执行口径_v1.md 的遗留差异。
+    """
+
+    return load_cost_model().slippage_bps / 10_000.0
 
 
 @dataclass(frozen=True)
@@ -22,7 +35,9 @@ class Config:
     disabled: tuple = ()
     independent: bool = False
     fee: float = 0.0005
-    slippage: float = 0.0005
+    # 默认值来自成本口径单一真源（迭代前为 0.0005，数值不变）；
+    # 显式传 Config(slippage=...) 仍可覆盖。
+    slippage: float = field(default_factory=_default_slippage)
     short_carry: float = 0.03
     position_mode: str = "staged"
     rebalance_band: float = 0.02

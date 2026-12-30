@@ -5,7 +5,9 @@ import { h } from "../core/dom.js";
 
 export function freshnessState(market) {
   if (!market || !market.as_of) return { tone: "stale", text: "无数据", detail: "该市场快照缺失" };
-  const expected = market.expected_trading_day ?? null;
+  // expected_trading_day 是生成快照时写死的；API 会补 expected_trading_day_live（按读取时刻重算），
+  // 只看前者会让周末/隔日的旧快照永远显示「最新」。
+  const expected = market.expected_trading_day_live ?? market.expected_trading_day ?? null;
   const stale = Boolean(expected) && formatDate(market.as_of) < formatDate(expected);
   const suffix = stale ? " · 滞后" : " · 最新";
   return {

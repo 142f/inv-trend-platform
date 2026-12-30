@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+import json
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urlsplit
 
-from .目录 import GENERATED_FILES, GROUPS, pages_in_group
+from .目录 import GENERATED_FILES, GENERATED_OUTPUT_NAMES, GROUPS, PAGES, pages_in_group
 
 _NOT_FOUND_PAGE = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
@@ -114,7 +116,7 @@ details.archive summary:focus-visible{{outline:2px solid #0c5c56;outline-offset:
 @media (max-width:760px){{h1{{font-size:22px}}main{{margin-top:16px}}}}
 </style>
 <main><h1>固定展示页面</h1>
-<p>只读预览；美股前100看板需先运行 <code>python scripts/美股前100指标.py</code>。</p>
+<p>只读预览（RESEARCH_ONLY，非实盘信号）；架构与业务入口见「平台目录」，美股前100看板需先运行 <code>python scripts/美股前100指标.py</code>。</p>
 {''.join(sections)}</main></html>"""
 
 
@@ -145,6 +147,62 @@ def _read_generated(relative: PurePosixPath, root: Path) -> bytes | None:
     return target.read_bytes()
 
 
+def _latest_snapshot_meta(root: Path) -> dict | None:
+    receipt_name = GENERATED_OUTPUT_NAMES.get("receipt_json", "")
+    if not receipt_name:
+        return None
+    target = (root / "deliverables" / receipt_name).resolve()
+    deliverables = (root / "deliverables").resolve()
+    if not target.is_relative_to(deliverables) or not target.is_file():
+        return None
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    rows = data.get("rows")
+    row_count = len(rows) if isinstance(rows, list) else (rows if isinstance(rows, int) else None)
+    return {
+        "data_cutoff": data.get("data_cutoff"),
+        "generated_at": data.get("generated_at"),
+        "rows": row_count,
+    }
+
+
+def _catalog_status(root: Path) -> dict:
+    deliverables = root / "deliverables"
+    pages_payload = []
+    ready = 0
+    for page in PAGES:
+        available = _available(page, root)
+        updated_at = None
+        if available:
+            ready += 1
+            if page.kind == "generated":
+                target = deliverables / page.path
+                try:
+                    updated_at = datetime.fromtimestamp(
+                        target.stat().st_mtime, tz=timezone.utc
+                    ).isoformat()
+                except OSError:
+                    updated_at = None
+        pages_payload.append({
+            "id": page.id,
+            "kind": page.kind,
+            "group": page.group,
+            "href": "/pages/" + quote(page.path, safe="/"),
+            "available": available,
+            "updated_at": updated_at,
+        })
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "counts": {"total": len(PAGES), "ready": ready, "wait": len(PAGES) - ready},
+        "latest_snapshot": _latest_snapshot_meta(root),
+        "pages": pages_payload,
+    }
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "StaticShowcase/1.0"
 
@@ -152,6 +210,10 @@ class _Handler(BaseHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path == "/":
             self._send(200, "text/html; charset=utf-8", render_index(self.server.root).encode("utf-8"))
+            return
+        if path == "/api/catalog-status":
+            payload = json.dumps(_catalog_status(self.server.root), ensure_ascii=False).encode("utf-8")
+            self._send(200, "application/json; charset=utf-8", payload)
             return
         if path.startswith("/pages/"):
             relative = _safe_parts(path[len("/pages/"):])
