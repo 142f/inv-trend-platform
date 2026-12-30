@@ -1,7 +1,7 @@
 """Independent, resumable stages for the D1 daily market workflow.
 
-The historical :mod:`inv_trend.application.daily_pipeline` remains the
-compatibility implementation.  This module is the new orchestration surface:
+旧的整段扫描实现在 :mod:`inv_trend.application.daily.legacy_service`。
+本模块是可恢复的分阶段编排：
 each public stage exchanges immutable JSON through ``.staging`` and only the
 commit/delivery stages mutate external state.
 """

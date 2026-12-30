@@ -1,29 +1,50 @@
-# Python bytecode and test/tool caches
+# Python 字节码、测试与类型检查缓存
 __pycache__/
 *.py[cod]
 .pytest_cache/
 /pytest-cache-files-*/
-/tf/
 .mypy_cache/
 .ruff_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.hypothesis/
+.tox/
+.nox/
 .coverage
+.coverage.*
 coverage.xml
 htmlcov/
+coverage/
+*.cover
 
-# Virtual environments and packaging output
+# 虚拟环境与打包产物
 .venv/
 venv/
 env/
 build/
 dist/
 *.egg-info/
+pip-log.txt
+pip-delete-this-directory.txt
 .ipynb_checkpoints/
-# IDE and operating-system files
+/pip/
+
+# 编辑器、操作系统临时文件
 .vscode/
 .idea/
+.history/
 .DS_Store
 Thumbs.db
-# Local secrets and machine-specific overrides
+Desktop.ini
+ehthumbs.db
+*.stackdump
+*~
+*.swp
+*.swo
+~$*
+
+# 本机密钥与覆盖配置。示例文件 .env.example 仍入库。
 .env
 .env.*
 !.env.example
@@ -31,40 +52,46 @@ Thumbs.db
 *.secret.*
 *.override.*
 config.local.*
+credentials.json
+secrets.yaml
+*.pem
 
-# Runtime market-data lake and generated outputs
+# 行情湖与加工结果只留说明，数据本身不入库
 /data/*
 !/data/README.md
 processed_data/*
 !processed_data/README.md
+
+# 运行态数据库与列式行情。夹具若必须入库，用 git add -f。
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.feather
+*.arrow
+*.prof
+
 logs/
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# 研究源码入库；回测结果树不入库
+/research/**/outputs/
 重构验证/
 重构验证 忽略/
-# Research source and analysis documents are versioned; generated backtest
-# result trees are not release inputs.
-/research/**/outputs/
 
-# Local-only progress notes and generated acceptance snapshots
+# 本地进度、验收快照与度量产物
 /artifacts/WORK_PROGRESS.md
 /artifacts/refactor-acceptance-s1-s5/
 /artifacts/数据管理流水线任务看板_v1.html
-
-# Temporary delivery and local test directories
-.tmp/
-test-temp/
-/.test-temp-*/
-.screenshots/
-
-deliverables/*
-!deliverables/README.md
-outputs/*
-!outputs/README.md
-
-# docs/, tests/, and scripts/ stay tracked.
-
-# ---------------------------------------------------------------------------
-# 非代码内容：生成物 / 缓存 / 过程证据（可复跑再生，不入库）
-# ---------------------------------------------------------------------------
 /artifacts/metrics/
 /artifacts/okx_trafi/
 /artifacts/fundamentals/
@@ -74,16 +101,32 @@ outputs/*
 /artifacts/*.zip
 /artifacts/*.patch
 /artifacts/*.txt
-# 历史归档仅本地保留，不纳入版本库
 /artifacts/history/
 
-# 本地工具会话与临时草稿
-.workbuddy/
-*.log
-*.tmp
-*.bak
-*.orig
-*.rej
+# 临时目录、截图、浏览器测试产物
+.tmp/
+test-temp/
+/.test-temp-*/
+.screenshots/
+/tf/
+playwright-report/
+test-results/
+blob-report/
 
-# 误落在仓库根的本机 pip 缓存（2026-12-16 清理后防止再次入库）
-/pip/
+# 交付页与输出只留目录说明
+deliverables/*
+!deliverables/README.md
+outputs/*
+!outputs/README.md
+
+# 前端依赖与构建缓存（源码在 frontend/ 仍入库）
+node_modules/
+.vite/
+.parcel-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 本地工具会话
+.workbuddy/

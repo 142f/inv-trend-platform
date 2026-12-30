@@ -73,6 +73,21 @@ DEFAULT_ALLOW = {
     'scripts/benchmark_storage.py',
     'scripts/表格首屏测量_v1.py',
     'scripts/metrics/collect_group_results.py',
+    # 2026-12-30：已完成且无源码/测试引用的一次性研究与核验入口，历史报告保留原名。
+    'EMA仓位五轮验证.py',
+    'EMA研究制品核验.py',
+    'EMA迭代执行复核.py',
+    'EMA趋势十轮研究.py',
+    '性能核验_v1.py',
+    '市场状态分层检验_v1.py',
+    '隔离观察终态目录核验.py',
+    'scripts/EMA仓位五轮验证.py',
+    'scripts/EMA研究制品核验.py',
+    'scripts/EMA迭代执行复核.py',
+    'scripts/EMA趋势十轮研究.py',
+    'scripts/性能核验_v1.py',
+    'scripts/市场状态分层检验_v1.py',
+    'scripts/隔离观察终态目录核验.py',
 }
 
 

@@ -1,18 +1,22 @@
 """Use-case orchestration boundaries for daily scans and backtests."""
 
-from .daily_pipeline import DEFAULT_BOOTSTRAP_DAYS, DailyMarketScanResult, DailyMarketScanService
-from .backtest_service import BacktestRun, BacktestService
+import warnings
+
+from .daily.legacy_service import DailyMarketScanService
+from .daily.run_contract import DEFAULT_BOOTSTRAP_DAYS, DailyMarketScanResult
+from .backtest.single import BacktestRun, BacktestService as _SingleRunBacktestService
 from .detector_scan_service import DetectorScanService, ScanResult
 from .detector_scan_workflow import DetectorScanOutcome, DetectorScanWorkflow
 from .detector_service import DetectorRun, DetectorService
 from .daily_models import DataUpdateResult, StrategyScreeningResult, TrendDecisionResult
-from .daily_stages import (
+from .daily import (
+    DailyArtifactPublication,
     DailyDataUpdateService,
     ExecutionContext,
     StrategyScreeningService,
     TrendDecisionService,
 )
-from .daily_artifacts import DailyArtifactPublication, DailyRunArtifactWriter
+from inv_trend.adapters.daily.artifact_publisher import DailyRunArtifactWriter
 from .daily.workflow import DailyWorkflow
 from .strategy_config import (
     DailyChecksConfig,
@@ -30,6 +34,20 @@ from .backtest import (
     BacktestSourceBundle,
     StrategyBacktestService,
 )
+
+
+class BacktestService(_SingleRunBacktestService):
+    """单次回测兼容入口。新代码用 BacktestBatchService。"""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        warnings.warn(
+            "BacktestService is deprecated; use BacktestBatchService from "
+            "inv_trend.application.backtest",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
+
 
 __all__ = [
     "BacktestRun", "BacktestService", "DEFAULT_BOOTSTRAP_DAYS", "DailyMarketScanResult", "DailyMarketScanService",

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Mapping
 from inv_trend.ports.daily import ArtifactPublisherPort, DailyArtifactPublication
 
 if TYPE_CHECKING:
-    from ..daily_artifacts import DailyRunArtifactWriter
+    from inv_trend.adapters.daily.artifact_publisher import DailyRunArtifactWriter
 
 
 class ArtifactPublicationService:
@@ -60,7 +60,7 @@ def __getattr__(name: str):
     """Keep the transitional writer import available without owning it here."""
 
     if name == "DailyRunArtifactWriter":
-        from ..daily_artifacts import DailyRunArtifactWriter
+        from inv_trend.adapters.daily.artifact_publisher import DailyRunArtifactWriter
 
         return DailyRunArtifactWriter
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

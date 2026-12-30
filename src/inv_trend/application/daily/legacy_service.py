@@ -1,12 +1,6 @@
 """Legacy D1 daily-market-scan facade (moved out of daily_pipeline).
 
-``DailyMarketScanService`` used to live in :mod:`inv_trend.application.daily_pipeline`
-and that module had to import the workflow adapter.  The adapter in turn imported
-this class for its type annotation / default construction, which formed the last
-raw import cycle (daily_pipeline <-> legacy_runtime_adapter).  The class now lives
-here; ``daily_pipeline`` only re-exports it for compatibility.  The runtime adapter
-is obtained through the existing lazy compatibility factory, so this module never
-imports the adapter statically.
+日频扫描的实现在本模块。运行时适配器仍通过惰性工厂获取，避免和本模块形成导入环。
 """
 
 from __future__ import annotations
@@ -25,7 +19,8 @@ from inv_trend.adapters.detector.models import AssetConfig
 from inv_trend.adapters.detector.storage.daily_signal_repository import SQLiteDailySignalRepository
 from inv_trend.adapters.daily.composition import create_daily_run_artifact_writer
 from ..asset_config import select_detector_assets
-from ..daily_stages import DailyDataUpdateService, ExecutionContext
+from .data_update import DailyDataUpdateService
+from .strategy_screening import ExecutionContext
 from ..strategy_config import (
     DailyChecksConfig,
     TrendDecisionConfig,
